@@ -1041,6 +1041,28 @@ class Tahap14PkpaPortfolioBuilderTest extends TestCase
         $this->assertNull(collect($progress['checks'])->firstWhere('key', 'reflection'));
         $response = $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])->get('/mahasiswa/portofolio-pkpa/'.$portfolio->id)
             ->assertOk()->assertSee('PORTOFOLIO VII')->assertSee('Acuan pelayanan')->assertSee('20 kompetensi')->assertDontSee('Skor 1-5');
+        $dom = new \DOMDocument;
+        $previousErrors = libxml_use_internal_errors(true);
+        $dom->loadHTML($response->getContent());
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousErrors);
+        $xpath = new \DOMXPath($dom);
+        foreach (PkpaPuskesmasPortfolio::editableSections(PkpaPuskesmasPortfolioRevision::TEMPLATE_CODE) as $code => $definition) {
+            $forms = $xpath->query('//form[@action="'.route('student.pkpa-portfolios.sections.store', [$portfolio, $code]).'"]');
+            $this->assertSame(1, $forms->length, $code);
+            $markers = $xpath->query('.//input[@name="_pkm_complete"]', $forms->item(0));
+            $this->assertSame(1, $markers->length, $code);
+            $this->assertSame('1', $markers->item(0)->getAttribute('value'));
+            $controls = $xpath->query('.//input | .//textarea | .//select', $forms->item(0));
+            $this->assertSame('_pkm_complete', $controls->item($controls->length - 1)->getAttribute('name'));
+        }
+        $marker = $xpath->query('//input[@name="_pkm_complete"]')->item(0)->getAttribute('value');
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
+            ->post(route('student.pkpa-portfolios.sections.store', [$portfolio, 'regulation_organization']), [
+                '_pkm_complete' => $marker, 'regulations' => [['Acuan pelayanan', 'Uraian regulasi anonim']],
+                'organization' => 'Struktur Puskesmas', 'roles_na' => 'Tidak tersedia', 'pharmacy_roles_na' => 'Tidak terpisah',
+            ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('Acuan pelayanan', $record->fresh()->manual_payload['regulations'][0][0]);
         $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
             ->post('/mahasiswa/portofolio-pkpa/'.$portfolio->id.'/bagian/infection_prevention', ['_pkm_complete' => '1', 'pharmacist_role' => 'Pencegahan infeksi secara aman'])->assertSessionHasNoErrors()->assertRedirect();
         $this->assertSame('Pencegahan infeksi secara aman', $portfolio->sectionRecords()->where('section_code', 'infection_prevention')->first()->manual_payload['pharmacist_role']);

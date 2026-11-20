@@ -38,6 +38,8 @@
     @endif
 @endforeach
 
+<input type="hidden" name="_pkm_complete" value="1">
+
 @once
     @push('scripts')
     <script>

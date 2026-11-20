@@ -630,7 +630,6 @@
                                     <textarea name="{{ $field['name'] }}" rows="{{ $field['rows'] ?? 4 }}" class="min-h-28 resize-y rounded-xl border-slate-200 text-sm" @if($field['required'] ?? true) required @endif>{{ old($field['name'], $payload[$field['name']] ?? '') }}</textarea>
                                 </label>
                             @endforeach
-                            @if($isPuskesmasRevision)<input type="hidden" name="_pkm_complete" value="1">@endif
                             <div class="flex justify-end"><button class="rounded-xl bg-cyan-700 px-4 py-3 text-sm font-bold text-white">Simpan {{ $definition['title'] }}</button></div>
                         </form>
                     </details>
