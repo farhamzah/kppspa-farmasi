@@ -97,6 +97,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('landing');
+// A revocable, scoped capability replaces account login only for external exam scoring.
+Route::prefix('penguji-kompre')->name('pkpa-compre.external.')->middleware('throttle:pkpa-compre-external')->group(function () {
+    Route::get('akses/{token}', [\App\Http\Controllers\PkpaCompreExternalController::class, 'open'])->where('token', '[A-Za-z0-9]{64}')->name('open');
+    Route::get('/', [\App\Http\Controllers\PkpaCompreExternalController::class, 'index'])->name('index');
+    Route::get('nilai/{score}', [\App\Http\Controllers\PkpaCompreExternalController::class, 'show'])->whereNumber('score')->name('score');
+    Route::post('nilai/{score}', [\App\Http\Controllers\PkpaCompreExternalController::class, 'save'])->whereNumber('score')->name('save');
+    Route::post('keluar', [\App\Http\Controllers\PkpaCompreExternalController::class, 'close'])->name('close');
+});
 Route::get('/health', [HealthController::class, 'public'])->middleware('throttle:pkpa-health')->name('health.public');
 Route::get('/verifikasi/portofolio-pkpa/{portfolio}/pakta-integritas', [StudentPkpaPortfolioController::class, 'verifyIntegrity'])
     ->middleware('signed')
@@ -118,6 +126,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/profile/core-avatar', [ProfileController::class, 'coreAvatar'])->name('profile.core-avatar.show');
 
     Route::middleware('role.selected')->group(function () {
+        Route::prefix('penilaian-kompre')->name('pkpa-compre.internal.')->middleware('role:pembimbing_dalam,penguji')->group(function () {
+            Route::get('/', [\App\Http\Controllers\PkpaCompreInternalController::class, 'index'])->name('index');
+            Route::get('{score}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'show'])->name('show');
+            Route::post('{score}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'save'])->name('save');
+        });
         Route::get('/dashboard', [DashboardController::class, 'redirect'])->name('dashboard');
         Route::get('/portofolio-bertanda-tangan/{document}', [\App\Http\Controllers\PkpaPortfolioSignedDocumentController::class, 'show'])->middleware('throttle:pkpa-downloads')->name('pkpa-signed-documents.show');
         Route::post('/mahasiswa/portofolio-pkpa/{portfolio}/signed-document', [\App\Http\Controllers\PkpaPortfolioSignedDocumentController::class, 'store'])->middleware('role:mahasiswa')->name('student.pkpa-portfolios.signed-document.store');
@@ -146,6 +159,18 @@ Route::middleware(['auth', 'active'])->group(function () {
         });
 
         Route::middleware('role:admin,koordinator_kp')->prefix('management')->name('management.')->group(function () {
+            Route::prefix('pkpa-kompre-jadwal')->name('pkpa-compre.sessions.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'index'])->name('index');
+                Route::post('/', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'store'])->name('store');
+                Route::get('{session}', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'show'])->name('show');
+                Route::get('{session}/undangan', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'invitation'])->name('invitation');
+            });
+            Route::get('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'index'])->name('pkpa-compre.index');
+            Route::post('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'store'])->name('pkpa-compre.store');
+            Route::get('pkpa-kompre-penguji/{link}', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'show'])->name('pkpa-compre.show');
+            Route::post('pkpa-kompre-penguji/{link}/revoke', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'revoke'])->name('pkpa-compre.revoke');
+            Route::post('pkpa-kompre-penguji/{link}/replace', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'replace'])->name('pkpa-compre.replace');
+            Route::post('pkpa-kompre-nilai/{score}/reopen', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'reopen'])->name('pkpa-compre.reopen');
             Route::get('core-directory/lecturers', [PkpaCoreDirectoryController::class, 'lecturers'])->name('core-directory.lecturers');
             Route::get('core-directory/lecturer-candidates', [PkpaCoreDirectoryController::class, 'lecturerCandidates'])->name('core-directory.lecturer-candidates');
             Route::get('core-directory/field-supervisors', [PkpaCoreDirectoryController::class, 'fieldSupervisors'])->name('core-directory.field-supervisors');

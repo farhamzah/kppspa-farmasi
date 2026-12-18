@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class PkpaCompreSession extends Model
+{
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'eligibility_snapshot' => 'array'];
+    }
+
+    public function externalScore(): BelongsTo
+    {
+        return $this->belongsTo(PkpaCompreExternalScore::class, 'external_score_id');
+    }
+
+    public function internalScores(): HasMany
+    {
+        return $this->hasMany(PkpaCompreExternalScore::class, 'compre_session_id');
+    }
+
+    public function enrollment(): BelongsTo
+    {
+        return $this->belongsTo(PkpaEnrollment::class, 'pkpa_enrollment_id')->withTrashed();
+    }
+}

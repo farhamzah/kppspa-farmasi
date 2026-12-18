@@ -39,6 +39,7 @@ class RoleDashboard
         'Pengajuan Ujian',
         'Jadwal Ujian',
         'Penilaian PKPA',
+        'Penguji Komprehensif',
         'Pemantauan Nilai',
 
         // 7. Selesaikan program dan keluarkan laporan.
@@ -83,7 +84,7 @@ class RoleDashboard
             'label' => 'Pembimbing Dalam',
             'route' => 'pembimbing-dalam.dashboard',
             'path' => '/pembimbing-dalam/dashboard',
-            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Review Laporan Akhir', 'Penilaian Mahasiswa', 'Jadwal Ujian'],
+            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Review Laporan Akhir', 'Penilaian Mahasiswa', 'Jadwal Ujian', 'Penilaian Komprehensif'],
             'features' => ['Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Review Laporan Akhir', 'Penilaian Mahasiswa', 'Jadwal Ujian'],
         ],
         'pembimbing_lapangan' => [
@@ -97,7 +98,7 @@ class RoleDashboard
             'label' => 'Penguji',
             'route' => 'penguji.dashboard',
             'path' => '/penguji/dashboard',
-            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Ujian', 'Penilaian Ujian'],
+            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Ujian', 'Penilaian Ujian', 'Penilaian Komprehensif'],
             'features' => ['Jadwal Ujian', 'Detail Mahasiswa Ujian', 'Penilaian Ujian'],
         ],
     ];

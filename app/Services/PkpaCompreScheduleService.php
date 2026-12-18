@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\PkpaCompreExaminerLink;
+use App\Models\PkpaCompreExternalScore;
+use App\Models\PkpaCompreSession;
+use App\Models\PkpaEnrollment;
+use App\Models\User;
+use App\Support\PkpaComprePolicy;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class PkpaCompreScheduleService
+{
+    public function assessors(): Builder
+    {
+        return User::where('status', 'active')->whereNotNull('core_user_id')
+            ->whereHas('roles', fn ($q) => $q->whereIn('name', ['pembimbing_dalam', 'penguji']));
+    }
+
+    public function schedule(array $data, User $actor): PkpaCompreSession
+    {
+        return DB::transaction(function () use ($data, $actor) {
+            // Serialize booking of the designated room, including the first booking.
+            $building = DB::table('pkpa_compre_rooms')->where('code', 'GEDUNG-B')->lockForUpdate()->first()->name;
+            $room = $building.(empty($data['room_number']) ? '' : ' / '.strtoupper($data['room_number']));
+            $external = PkpaCompreExternalScore::whereNotNull('examiner_link_id')->findOrFail($data['external_score_id']);
+            $link = PkpaCompreExaminerLink::whereKey($external->examiner_link_id)->lockForUpdate()->firstOrFail();
+            $enrollment = PkpaEnrollment::whereKey($external->pkpa_enrollment_id)->lockForUpdate()->firstOrFail();
+            $ids = [(int) $data['internal_one'], (int) $data['internal_two'], (int) $data['chair']];
+            $assessors = $this->assessors()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if ($assessors->count() !== 3 || ! $assessors[$ids[2]]->hasRole('pembimbing_dalam')) {
+                throw ValidationException::withMessages(['chair' => 'Pilih dua penguji internal yang berbeda dan satu dosen pembimbing dengan akun aktif.']);
+            }
+            $chairIsSupervisor = $enrollment->currentPublishedAssignments()
+                ->forSupervisor('internal', $assessors[$ids[2]]->core_user_id)->exists();
+            if (! $chairIsSupervisor) {
+                throw ValidationException::withMessages(['chair' => 'Ketua sidang harus pembimbing dalam mahasiswa pada penempatan yang berlaku.']);
+            }
+            $start = Carbon::createFromFormat('Y-m-d\TH:i', $data['starts_at'], config('app.timezone'));
+            $end = $start->copy()->addMinutes(PkpaComprePolicy::DURATION);
+            if ($start->toDateString() !== $link->exam_date->toDateString() || ! $start->isSameDay($end)
+                || ! $link->isAvailable() || $link->expires_at->lte($end) || ! in_array($enrollment->status, ['active', 'completed'], true)) {
+                throw ValidationException::withMessages(['starts_at' => 'Jadwal harus pada tanggal tautan, selesai dalam hari yang sama, dan akses penguji harus berlaku hingga sidang selesai.']);
+            }
+            if (PkpaCompreSession::where('external_score_id', $external->id)->exists()
+                || PkpaCompreSession::where('pkpa_enrollment_id', $enrollment->id)->where('stage', 'I')->exists()) {
+                throw ValidationException::withMessages(['external_score_id' => 'Mahasiswa sudah memiliki jadwal Sidang Komprehensif Tahap I.']);
+            }
+            $overlap = PkpaCompreSession::where('starts_at', '<', $end)->where('ends_at', '>', $start);
+            if ((clone $overlap)->where(fn ($q) => $q
+                ->whereHas('externalScore.examinerLink', fn ($q) => $q->where(fn ($q) => $q
+                    ->whereKey($link->id)
+                    ->orWhere(fn ($q) => $q
+                        ->whereRaw('LOWER(TRIM(examiner_name)) = ?', [mb_strtolower(trim($link->examiner_name))])
+                        ->whereRaw('LOWER(TRIM(institution)) = ?', [mb_strtolower(trim($link->institution))]))))
+                ->orWhereHas('internalScores', fn ($q) => $q->whereIn('assessor_user_id', $ids)))->exists()) {
+                throw ValidationException::withMessages(['starts_at' => 'Jadwal bertabrakan dengan penugasan salah satu penilai.']);
+            }
+            if ((clone $overlap)->where(fn ($q) => $q->where('room', $room)
+                ->when($room === $building, fn ($q) => $q->orWhere('room', 'like', $building.' / %'))
+                ->when($room !== $building, fn ($q) => $q->orWhere('room', $building)))->exists()) {
+                throw ValidationException::withMessages(['starts_at' => 'Ruang Sidang Gedung B sudah digunakan pada jam tersebut.']);
+            }
+
+            $session = PkpaCompreSession::create([
+                'pkpa_enrollment_id' => $enrollment->id, 'external_score_id' => $external->id,
+                'stage' => 'I', 'external_domain' => $data['external_domain'], 'starts_at' => $start,
+                'ends_at' => $end, 'room' => $room, 'created_by' => $actor->id,
+                'eligibility_snapshot' => ['checks' => array_fill_keys(array_keys(PkpaComprePolicy::CHECKS), true), 'verified_by' => $actor->id, 'verified_at' => now()->toIso8601String()],
+            ]);
+            $slots = array_values(array_diff(array_keys(PkpaComprePolicy::DOMAINS), [$session->external_domain]));
+            $slots[] = 'chair';
+            foreach ($slots as $index => $slot) {
+                $assessor = $assessors[$ids[$index]];
+                $session->internalScores()->create([
+                    'pkpa_enrollment_id' => $enrollment->id, 'panel_slot' => $slot,
+                    'assessor_user_id' => $assessor->id, 'assessor_name_snapshot' => user_display_name($assessor, 'pembimbing_dalam'),
+                    'student_name_snapshot' => $external->student_name_snapshot, 'student_number_snapshot' => $external->student_number_snapshot,
+                    'rubric_snapshot' => $external->rubric_snapshot,
+                ]);
+            }
+
+            return $session;
+        }, 3);
+    }
+}

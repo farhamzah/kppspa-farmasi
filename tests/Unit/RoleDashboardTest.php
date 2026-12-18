@@ -44,6 +44,7 @@ class RoleDashboardTest extends TestCase
             'Pengajuan Ujian',
             'Jadwal Ujian',
             'Penilaian PKPA',
+            'Penguji Komprehensif',
             'Pemantauan Nilai',
             'Penyelesaian PKPA',
             'Dokumen PKPA',

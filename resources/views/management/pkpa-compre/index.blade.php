@@ -1,0 +1,62 @@
+@extends('layouts.app')
+@section('title', 'Penguji Komprehensif')
+@section('content')
+<div class="space-y-6">
+    <div class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+        <h1 class="text-2xl font-bold text-slate-950">Penguji Eksternal Komprehensif</h1>
+        <a class="rounded-lg border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800" href="{{ route('management.pkpa-compre.sessions.index', ['program_id' => $programId]) }}">Jadwal &amp; Rekap Komprehensif</a>
+        <form method="GET" class="flex flex-wrap items-center gap-2">
+            <label for="program-filter" class="text-sm font-semibold">Program</label>
+            <select id="program-filter" name="program_id" class="max-w-full rounded-lg border border-slate-300 p-2">
+                @foreach($programs as $program)<option value="{{ $program->id }}" @selected($programId == $program->id)>{{ $program->code }}</option>@endforeach
+            </select>
+            <button class="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white">Terapkan</button>
+        </form>
+    </div>
+    @if($errors->any())<div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800">{{ $errors->first() }}</div>@endif
+    <section>
+        <h2 class="mb-3 text-lg font-bold">Penugasan Penguji</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-slate-100 text-slate-600"><tr><th class="p-3">Penguji / instansi</th><th class="p-3">Sidang</th><th class="p-3">Nilai final</th><th class="p-3">Akses</th><th class="p-3">Tindakan</th></tr></thead>
+                <tbody class="divide-y divide-slate-200">
+                @forelse($links as $link)
+                    <tr><td class="p-3"><strong>{{ $link->examiner_name }}</strong><div>{{ $link->institution }}</div></td><td class="p-3">{{ $link->exam_label }}<div>{{ $link->exam_date->format('d/m/Y') }}</div></td><td class="p-3">{{ $link->submitted_count }} / {{ $link->scores_count }}</td><td class="p-3">{{ $link->revoked_at ? 'Dicabut' : ($link->isAvailable() ? 'Aktif' : 'Kedaluwarsa') }}</td><td class="p-3"><a class="font-bold text-cyan-700 underline" href="{{ route('management.pkpa-compre.show', $link) }}">Kelola</a></td></tr>
+                @empty<tr><td colspan="5" class="p-5 text-slate-500">Belum ada penugasan penguji.</td></tr>@endforelse
+                </tbody>
+            </table>
+        </div>
+        <div class="mt-3">{{ $links->links() }}</div>
+    </section>
+    <section class="border-t border-slate-200 pt-6">
+        <h2 class="mb-4 text-lg font-bold">Tambah Penguji dan Buat Tautan</h2>
+        <form method="POST" action="{{ route('management.pkpa-compre.store') }}" class="space-y-4">
+            @csrf
+            <input type="hidden" name="pkpa_program_id" value="{{ $programId }}">
+            <div class="grid gap-4 md:grid-cols-2">
+                @foreach(['examiner_name' => 'Nama penguji', 'institution' => 'Instansi', 'contact' => 'Kontak (opsional)', 'exam_label' => 'Nama sidang'] as $field => $label)
+                    <label class="block text-sm font-semibold">{{ $label }}<input name="{{ $field }}" value="{{ old($field, $field === 'exam_label' ? 'Sidang Komprehensif PKPA Tahap I' : '') }}" maxlength="{{ $field === 'exam_label' ? 150 : 200 }}" @required($field !== 'contact') class="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+                @endforeach
+                <label class="block text-sm font-semibold">Tanggal sidang<input type="date" name="exam_date" value="{{ old('exam_date') }}" required class="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+                <label class="block text-sm font-semibold">Tautan berlaku sampai (WIB)<input type="datetime-local" name="expires_at" value="{{ old('expires_at') }}" required class="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+            </div>
+            <fieldset>
+                <legend class="mb-2 text-sm font-semibold">Mahasiswa yang diuji</legend>
+                <input type="search" id="student-search" aria-label="Cari mahasiswa" placeholder="Cari nama atau NIM" class="mb-2 min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2">
+                <div class="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200">
+                    @forelse($students as $student)
+                        <label data-student class="flex cursor-pointer items-center gap-3 p-3 text-sm"><input type="checkbox" name="enrollment_ids[]" value="{{ $student->id }}" @checked(in_array($student->id, old('enrollment_ids', []))) class="h-4 w-4 shrink-0"><span>{{ $student->student_name_snapshot }}<span class="ml-2 text-slate-500">{{ $student->student_number }}</span></span></label>
+                    @empty<p class="p-3 text-sm text-slate-500">Tidak ada peserta aktif/selesai pada program ini.</p>@endforelse
+                </div>
+            </fieldset>
+            <button class="min-h-11 rounded-lg bg-cyan-700 px-5 py-3 font-bold text-white">Buat Tautan Penilaian</button>
+        </form>
+    </section>
+</div>
+<script>
+document.getElementById('student-search').addEventListener('input', function () {
+    const query = this.value.toLocaleLowerCase();
+    document.querySelectorAll('[data-student]').forEach(row => { row.hidden = !row.textContent.toLocaleLowerCase().includes(query); });
+});
+</script>
+@endsection

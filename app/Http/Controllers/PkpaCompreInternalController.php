@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\PkpaCompreExternalScore;
+use App\Services\PkpaCompreExternalService;
+use App\Support\PkpaComprePolicy;
+use Illuminate\Http\Request;
+
+class PkpaCompreInternalController extends Controller
+{
+    public function index(Request $request)
+    {
+        return view('internal-supervisor.pkpa-compre.index', [
+            'scores' => PkpaCompreExternalScore::whereNotNull('compre_session_id')->where('assessor_user_id', $request->user()->id)
+                ->with('compreSession')->latest('id')->paginate(20),
+        ]);
+    }
+
+    public function show(Request $request, PkpaCompreExternalScore $score)
+    {
+        $this->authorizeScore($request, $score);
+        $session = $score->compreSession;
+
+        return view('internal-supervisor.pkpa-compre.score', [
+            'score' => $score, 'examLabel' => 'Sidang Komprehensif Tahap '.$session->stage,
+            'assessorName' => $score->assessor_name_snapshot,
+            'assignmentLabel' => PkpaComprePolicy::DOMAINS[$score->panel_slot] ?? 'Ketua Sidang / Pembimbing',
+            'schedule' => $session->starts_at->format('d/m/Y H:i').' - '.$session->ends_at->format('H:i').' WIB / '.$session->room,
+            'backUrl' => route('pkpa-compre.internal.index'), 'saveUrl' => route('pkpa-compre.internal.save', $score),
+            'correctionReason' => $score->status === 'correction' ? $score->events()->where('action', 'reopened')->first()?->reason : null,
+        ]);
+    }
+
+    public function save(Request $request, PkpaCompreExternalScore $score, PkpaCompreExternalService $service)
+    {
+        $this->authorizeScore($request, $score);
+        $score = $service->saveInternal($score, $request->all(), $request->user());
+
+        return redirect()->route('pkpa-compre.internal.show', $score)->with('status', $score->status === 'submitted' ? 'Nilai final telah dikunci.' : 'Draf penilaian tersimpan.');
+    }
+
+    private function authorizeScore(Request $request, PkpaCompreExternalScore $score): void
+    {
+        abort_unless($score->compre_session_id && (int) $score->assessor_user_id === (int) $request->user()->id, 404);
+        abort_if($score->panel_slot === 'chair' && $request->session()->get('active_role') !== 'pembimbing_dalam', 403);
+    }
+}
