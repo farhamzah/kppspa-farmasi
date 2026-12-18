@@ -24,10 +24,10 @@ class PkpaCompreExternalService
             if ($students->count() !== count(array_unique($data['enrollment_ids']))) {
                 throw ValidationException::withMessages(['enrollment_ids' => 'Peserta harus aktif/selesai dan berasal dari program yang dipilih.']);
             }
-            $token = Str::random(64);
+            $linkToken = Str::random(64);
             $link = PkpaCompreExaminerLink::create(collect($data)->only([
                 'pkpa_program_id', 'exam_label', 'exam_date', 'examiner_name', 'institution', 'contact', 'expires_at',
-            ])->all() + ['token_hash' => hash('sha256', $token), 'created_by' => $actor->id]);
+            ])->all() + ['token_hash' => hash('sha256', $linkToken), 'created_by' => $actor->id]);
             foreach ($students as $student) {
                 $link->scores()->create([
                     'pkpa_enrollment_id' => $student->id,
@@ -38,7 +38,7 @@ class PkpaCompreExternalService
             }
             $this->event($link, null, 'issued', $actor, null, null, ['student_ids' => $students->modelKeys(), 'expires_at' => $link->expires_at->toIso8601String()]);
 
-            return [$link, $token];
+            return [$link, $linkToken];
         });
     }
 
@@ -129,11 +129,11 @@ class PkpaCompreExternalService
     {
         return DB::transaction(function () use ($link, $actor, $reason, $expiresAt) {
             $link = PkpaCompreExaminerLink::whereKey($link->id)->lockForUpdate()->firstOrFail();
-            $token = $expiresAt ? Str::random(64) : null;
-            $link->update($token ? ['token_hash' => hash('sha256', $token), 'expires_at' => $expiresAt, 'revoked_at' => null] : ['revoked_at' => now()]);
-            $this->event($link, null, $token ? 'link_replaced' : 'link_revoked', $actor, $reason, null, ['expires_at' => $link->expires_at->toIso8601String()]);
+            $linkToken = $expiresAt ? Str::random(64) : null;
+            $link->update($linkToken ? ['token_hash' => hash('sha256', $linkToken), 'expires_at' => $expiresAt, 'revoked_at' => null] : ['revoked_at' => now()]);
+            $this->event($link, null, $linkToken ? 'link_replaced' : 'link_revoked', $actor, $reason, null, ['expires_at' => $link->expires_at->toIso8601String()]);
 
-            return $token;
+            return $linkToken;
         });
     }
 

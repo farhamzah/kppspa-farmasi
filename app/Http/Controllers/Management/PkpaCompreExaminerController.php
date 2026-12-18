@@ -59,9 +59,9 @@ class PkpaCompreExaminerController extends Controller
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:1500'],
             'expires_at' => ['required', 'date', 'after:now', 'before:'.now()->addDays(90)->toDateString()]]);
-        $token = $service->changeLink($link, $request->user(), $data['reason'], $data['expires_at']);
+        $linkToken = $service->changeLink($link, $request->user(), $data['reason'], $data['expires_at']);
 
-        return back()->with('issued_link', route('pkpa-compre.external.open', $token))->with('status', 'Tautan pengganti dibuat. Tautan dan sesi lama tidak berlaku.');
+        return back()->with('issued_link', route('pkpa-compre.external.open', $linkToken))->with('status', 'Tautan pengganti dibuat. Tautan dan sesi lama tidak berlaku.');
     }
 
     public function reopen(Request $request, PkpaCompreExternalScore $score, PkpaCompreExternalService $service)
