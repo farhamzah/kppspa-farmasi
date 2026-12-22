@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Detail Akademik Rotasi')
-@section('page_title', 'Detail Akademik Rotasi')
+@section('title', request()->query('asal') === 'sidang' ? 'Laporan Portofolio per Wahana' : 'Detail Akademik Rotasi')
+@section('page_title', request()->query('asal') === 'sidang' ? 'Laporan Portofolio per Wahana' : 'Detail Akademik Rotasi')
 @section('content')
 @php
     $readiness = $run->academicReadinessReviews->sortByDesc('reviewed_at')->first();
@@ -46,7 +46,7 @@
 </div>
 <section id="laporan-rotasi" class="scroll-mt-4 rounded-lg bg-white p-5 shadow-sm ring-1 ring-sky-100">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 class="text-lg font-black">Laporan Rotasi</h3>
+        <h3 class="text-lg font-black">{{ request()->query('asal') === 'sidang' ? 'Laporan Portofolio per Wahana' : 'Laporan Rotasi' }}</h3>
         <a class="text-sm font-semibold text-cyan-800" href="{{ route('student.pkpa-exams.index') }}#berkas-sidang">Kembali ke Berkas Sidang</a>
     </div>
     @if(!$run->rotationReport)

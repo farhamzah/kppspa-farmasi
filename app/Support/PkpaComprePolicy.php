@@ -14,7 +14,7 @@ class PkpaComprePolicy
 
     public const CHECKS = [
         'ia' => 'Implementation Arrangement (IA) tiga wahana sudah diserahkan',
-        'safa' => 'Draf laporan tiga wahana sudah dikumpulkan di MY PKPA',
+        'safa' => 'Laporan portofolio per wahana sudah dikumpulkan di MY PKPA',
     ];
 
     public const DURATION = 90;

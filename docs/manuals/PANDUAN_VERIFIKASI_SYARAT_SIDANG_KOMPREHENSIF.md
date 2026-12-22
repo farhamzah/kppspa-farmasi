@@ -13,7 +13,7 @@ Di **Jadwal & Rekap Komprehensif**, pilih **Buka** pada baris mahasiswa. Gunakan
 | Yang dicentang | Bukti yang diperiksa |
 | --- | --- |
 | IA tiga wahana | Buka berkas Implementation Arrangement (IA) Apotek, PBF, dan Puskesmas dari daftar berkas pada detail sesi. |
-| Laporan tiga wahana | Buka versi laporan Apotek, PBF, dan Puskesmas yang ditampilkan pada detail sesi. Cocokkan identitas mahasiswa dan wahana. |
+| Laporan portofolio per wahana | Buka laporan portofolio Apotek, PBF, dan Puskesmas yang ditampilkan pada detail sesi. Cocokkan identitas mahasiswa dan wahana. |
 
 1. Centang hanya syarat yang buktinya sudah diperiksa. Biarkan yang belum lengkap kosong, lalu klik **Simpan Verifikasi**. Hasil parsial akan tersimpan.
 2. Setelah kedua syarat dikonfirmasi dan jadwal serta tautan penguji masih berlaku, status berubah menjadi **Terverifikasi**. Mahasiswa bisa melihat jadwal di menu **Sidang**, dan penguji dapat membuka penilaiannya masing-masing.

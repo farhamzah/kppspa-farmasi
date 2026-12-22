@@ -24,13 +24,13 @@
                                 </form>
                             </div>
                             <div class="min-w-0">
-                                <p class="text-sm font-semibold">Laporan {{ $venue }}</p>
+                                <p class="text-sm font-semibold">Laporan Portofolio {{ $venue }}</p>
                                 @if($version = $run->rotationReport?->currentVersion)
                                     <a class="mt-1 block break-all text-sm font-semibold text-cyan-800 underline" href="{{ route('student.pkpa-rotation-reports.versions.download', $version) }}">{{ $version->original_filename }}</a>
                                 @else
                                     <p class="mt-1 text-sm text-slate-600">Belum diunggah</p>
                                 @endif
-                                <a class="mt-2 inline-flex rounded-md border border-cyan-700 px-3 py-2 text-sm font-semibold text-cyan-800" href="{{ route('student.pkpa-academics.show', $run) }}#laporan-rotasi">{{ $version ? 'Buka Laporan Rotasi' : 'Siapkan Laporan Rotasi' }}</a>
+                                <a class="mt-2 inline-flex rounded-md border border-cyan-700 px-3 py-2 text-sm font-semibold text-cyan-800" href="{{ route('student.pkpa-academics.show', ['run' => $run, 'asal' => 'sidang']) }}#laporan-rotasi">{{ $version ? 'Buka Laporan Portofolio' : 'Siapkan Laporan Portofolio' }}</a>
                             </div>
                         </div>
                     @else

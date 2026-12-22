@@ -34,9 +34,9 @@
                             <span class="text-slate-600">IA belum ada</span>
                         @endif
                         @if($version = $run?->rotationReport?->currentVersion)
-                            <a class="break-all text-cyan-800 underline" href="{{ route('management.pkpa-compre.report.download', $version) }}">Laporan: {{ $version->original_filename }}</a>
+                            <a class="break-all text-cyan-800 underline" href="{{ route('management.pkpa-compre.report.download', $version) }}">Laporan portofolio: {{ $version->original_filename }}</a>
                         @else
-                            <span class="text-slate-600">Laporan belum ada</span>
+                            <span class="text-slate-600">Laporan portofolio belum ada</span>
                         @endif
                     </li>
                 @endforeach

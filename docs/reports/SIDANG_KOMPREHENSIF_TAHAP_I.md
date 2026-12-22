@@ -5,7 +5,7 @@
 - Rencana sidang 29-30 Desember 2026. Satu sesi 90 menit di Gedung B; waktu mulai, pembagian mahasiswa, dan kode ruang diinput koordinator. Kode ruang memungkinkan sesi paralel. Ruang tanpa kode dianggap memakai lokasi umum dan tidak dapat tumpang tindih dengan ruang berkode.
 - Sesuai konfirmasi lanjutan, satu penguji eksternal dan dua penguji internal masing-masing dapat menguji Apotek, PBF, dan Puskesmas. Ketua sidang adalah pembimbing dalam yang tercatat pada penempatan aktif mahasiswa, bukan salah satu dari tiga penguji.
 - Penguji eksternal tidak punya akun atau OTP; penguji internal dan ketua memakai akun SAFA yang sudah memiliki peran sesuai. Pembimbing dan ketiga penguji mengisi rubrik yang sama secara terpisah.
-- Koordinator memeriksa dua syarat: IA (Implementation Arrangement) dan laporan, masing-masing untuk Apotek, PBF, dan Puskesmas. Mahasiswa melihat kedua berkas per wahana di menu Sidang. IA diunggah di halaman itu; laporan memakai fitur Laporan Rotasi yang sudah ada. Verifikasi tetap dilakukan oleh koordinator.
+- Koordinator memeriksa dua syarat: IA (Implementation Arrangement) dan laporan portofolio per wahana untuk Apotek, PBF, dan Puskesmas. Mahasiswa melihat kedua berkas per wahana di menu Sidang. Laporan portofolio yang sebelumnya sudah diunggah tetap tersedia. Verifikasi tetap dilakukan oleh koordinator.
 
 ## Rekap nilai
 

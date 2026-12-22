@@ -206,16 +206,16 @@ class PkpaCompreSessionTest extends TestCase
         $studentPage = route('student.pkpa-exams.index');
         $store = route('student.pkpa-exams.ia.store', $run);
         $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
-        $this->get($studentPage)->assertOk()->assertSee('IA Puskesmas')->assertSee('Laporan Apotek')
-            ->assertSee('Laporan PBF')->assertDontSee('Kesiapan Ujian');
+        $this->get($studentPage)->assertOk()->assertSee('IA Puskesmas')->assertSee('Laporan Portofolio Apotek')
+            ->assertSee('Laporan Portofolio PBF')->assertSee('Siapkan Laporan Portofolio')->assertDontSee('Kesiapan Ujian');
         $this->post($store, ['ia_file' => UploadedFile::fake()->create('contoh.txt', 1, 'text/plain')])->assertSessionHasErrors('ia_file');
         $this->post($store, ['ia_file' => UploadedFile::fake()->create('IA-Puskesmas.pdf', 1, 'application/pdf')])
             ->assertRedirect($studentPage.'#berkas-sidang');
         $document = $run->compreIa()->sole();
         Storage::disk('local')->assertExists($document->path);
         $this->get(route('student.pkpa-exams.ia.download', $document))->assertDownload('IA-Puskesmas.pdf');
-        $academic = route('student.pkpa-academics.show', $run);
-        $this->get($academic)->assertOk()->assertSee('Buat Draf Laporan');
+        $academic = route('student.pkpa-academics.show', ['run' => $run, 'asal' => 'sidang']);
+        $this->get($academic)->assertOk()->assertSee('Laporan Portofolio per Wahana')->assertSee('Buat Draf Laporan');
         $this->post(route('student.pkpa-rotation-reports.store', $run))->assertSessionHasNoErrors();
         $report = $run->rotationReport()->sole();
         $this->get($academic)->assertOk()->assertSee('Unggah Versi');
