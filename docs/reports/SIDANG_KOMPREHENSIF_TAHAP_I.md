@@ -24,3 +24,13 @@
 ## Pemasangan
 
 Gunakan prosedur deploy PKPA setelah backup database: fast-forward ke `main`, terapkan migrasi `pkpa_compre_*`, bangun aset, lalu bersihkan cache rute dan Blade. Jangan menjalankan migrasi atau deploy di Core/TA untuk rilis ini. Pada MariaDB, kolom kedaluwarsa memakai `DATETIME` agar perubahan metadata tautan tidak memperbaruinya secara implisit.
+
+## Impor undangan 29-30 Desember
+
+Simpan JSON operasional di luar direktori publik VPS. File yang memuat nama dan NIM tidak masuk repository. Gunakan akun Koordinator PKPA aktif:
+
+```bash
+php artisan pkpa:import-compre-2026 /path/privat/jadwal.json --actor=email-koordinator
+```
+
+Preview mencocokkan kedua undangan (36 sesi) dengan akun dan penempatan di SAFA tanpa menulis data. Tambahkan `--apply` hanya setelah preview lulus. Impor membuat jadwal draf dengan syarat belum dicentang, tidak menimpa sesi yang berbeda, dan tidak mengirim undangan atau tautan. Bila perlu membagikan tautan baru, koordinator dapat menerbitkan ulang tautan pada penugasan penguji yang sesuai.
