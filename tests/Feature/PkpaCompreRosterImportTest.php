@@ -54,9 +54,14 @@ class PkpaCompreRosterImportTest extends TestCase
             $assignment = $publication->assignments()->create(['pkpa_enrollment_id' => $student->id,
                 'pkpa_enrollment_requirement_id' => $requirement->id, 'student_core_user_id' => $student->core_user_id,
                 'start_date' => '2026-09-01', 'end_date' => '2026-12-17']);
-            $assignment->supervisors()->create(['supervisor_type' => 'internal', 'core_user_id' => $people[$nameKey->invoke($import, $row['chair'])]->core_user_id]);
+            $assignment->supervisors()->create([
+                'supervisor_type' => 'internal', 'core_user_id' => $people[$nameKey->invoke($import, $row['chair'])]->core_user_id,
+                'name_snapshot' => $row['chair'],
+            ]);
         }
         $schedule = app(PkpaCompreScheduleService::class);
+        $changedDisplayName = $people[$nameKey->invoke($import, $document['sessions'][0]['chair'])];
+        $changedDisplayName->update(['name' => 'Nama tampilan akun yang berbeda']);
         $input = tempnam(sys_get_temp_dir(), 'pkpa-compre-');
         try {
             file_put_contents($input, json_encode($document, JSON_THROW_ON_ERROR));
@@ -67,6 +72,15 @@ class PkpaCompreRosterImportTest extends TestCase
         }
         $this->assertDatabaseCount('pkpa_compre_sessions', 0);
         $this->assertDatabaseCount('pkpa_compre_examiner_links', 0);
+        $ambiguous = $this->user($document['sessions'][0]['chair'], 'penguji');
+        try {
+            $import->run($document, $schedule, $coordinator, true);
+            $this->fail('Expected ambiguous account rejection.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('lebih dari satu akun PKPA aktif', $e->getMessage());
+        }
+        $this->assertDatabaseCount('pkpa_compre_sessions', 0);
+        $ambiguous->update(['status' => 'inactive']);
         $invalid = $document;
         $invalid['sessions'][1]['room'] = $document['sessions'][0]['room'];
         try {

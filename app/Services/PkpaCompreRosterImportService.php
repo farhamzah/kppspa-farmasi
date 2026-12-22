@@ -8,6 +8,7 @@ use App\Models\PkpaCompreExaminerLink;
 use App\Models\PkpaCompreSession;
 use App\Models\PkpaEnrollment;
 use App\Models\PkpaProgram;
+use App\Models\PkpaPublishedAssignmentSupervisor;
 use App\Models\User;
 use App\Support\PkpaComprePolicy;
 use Illuminate\Support\Carbon;
@@ -41,6 +42,30 @@ class PkpaCompreRosterImportService
             ? 'R'.$matches[1] : strtoupper($number);
     }
 
+    private function assessorsByName(PkpaProgram $program, PkpaCompreScheduleService $schedule, array $aliases): array
+    {
+        $assessors = [];
+        $users = $schedule->assessors()->with('roles')->get();
+        $byCore = $users->groupBy('core_user_id');
+        foreach ($users as $user) {
+            $assessors[$this->nameKey($user->name, $aliases)][$user->id] = $user;
+        }
+
+        // Official placement snapshots may retain a lecturer's formal name while login uses a shorter or different display name.
+        $supervisors = PkpaPublishedAssignmentSupervisor::query()->where('supervisor_type', 'internal')
+            ->where('status', 'assigned')->whereNotNull('name_snapshot')->whereNotNull('core_user_id')
+            ->whereHas('assignment.publication', fn ($q) => $q->current()->where('pkpa_program_id', $program->id))
+            ->distinct()->get(['core_user_id', 'name_snapshot']);
+        foreach ($supervisors as $supervisor) {
+            $key = $this->nameKey($supervisor->name_snapshot, $aliases);
+            foreach ($byCore->get($supervisor->core_user_id, []) as $user) {
+                $assessors[$key][$user->id] = $user;
+            }
+        }
+
+        return $assessors;
+    }
+
     private function plan(array $document, PkpaCompreScheduleService $schedule): array
     {
         $rows = collect($document['sessions'] ?? []);
@@ -65,12 +90,7 @@ class PkpaCompreRosterImportService
         }
         $enrollments = PkpaEnrollment::where('pkpa_program_id', $program->id)->whereIn('status', ['active', 'completed'])
             ->whereIn('student_number', $rows->pluck('nim'))->get()->groupBy('student_number');
-        $assessors = [];
-        foreach ($schedule->assessors()->with('lecturer', 'roles')->get() as $user) {
-            foreach (array_unique(array_filter([$user->name, $user->lecturer?->name, $user->lecturer?->core_display_name])) as $name) {
-                $assessors[$this->nameKey($name, $aliases)][$user->id] = $user;
-            }
-        }
+        $assessors = $this->assessorsByName($program, $schedule, $aliases);
         $existing = PkpaCompreSession::with('externalScore.examinerLink', 'internalScores')
             ->where(fn ($q) => $q->whereBetween('starts_at', ['2026-12-29 00:00:00', '2026-12-30 23:59:59'])
                 ->orWhere(fn ($q) => $q->where('stage', 'I')->whereIn('pkpa_enrollment_id', $enrollments->flatten()->pluck('id'))))
@@ -106,7 +126,8 @@ class PkpaCompreRosterImportService
             foreach (['chair', 'internal_1', 'internal_2'] as $slot) {
                 $candidates = $assessors[$this->nameKey($row[$slot], $aliases)] ?? [];
                 if (count($candidates) !== 1) {
-                    $fail('Akun '.$slot.' tidak ditemukan secara unik: '.$row[$slot]);
+                    $reason = $candidates === [] ? 'tidak cocok dengan akun PKPA aktif' : 'cocok dengan lebih dari satu akun PKPA aktif';
+                    $fail('Akun '.$slot.' '.$reason.': '.$row[$slot]);
 
                     continue;
                 }
