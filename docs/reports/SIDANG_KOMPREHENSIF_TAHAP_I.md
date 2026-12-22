@@ -5,7 +5,7 @@
 - Rencana sidang 29-30 Desember 2026. Satu sesi 90 menit di Gedung B; waktu mulai, pembagian mahasiswa, dan kode ruang diinput koordinator. Kode ruang memungkinkan sesi paralel. Ruang tanpa kode dianggap memakai lokasi umum dan tidak dapat tumpang tindih dengan ruang berkode.
 - Sesuai konfirmasi lanjutan, satu penguji eksternal dan dua penguji internal masing-masing dapat menguji Apotek, PBF, dan Puskesmas. Ketua sidang adalah pembimbing dalam yang tercatat pada penempatan aktif mahasiswa, bukan salah satu dari tiga penguji.
 - Penguji eksternal tidak punya akun atau OTP; penguji internal dan ketua memakai akun SAFA yang sudah memiliki peran sesuai. Pembimbing dan ketiga penguji mengisi rubrik yang sama secara terpisah.
-- Koordinator memeriksa IA (Implementation Arrangement) dan laporan portofolio per wahana untuk Apotek, PBF, dan Puskesmas. Khusus Tahap I program PKPA-2026-G1, status IA dicatat terpisah dan tidak menghambat pengajuan. MY PKPA mengecek tiga berkas versi aktif di menu **Sidang > Laporan Portofolio per Wahana**. IA tidak diunggah ke MY PKPA.
+- Koordinator memeriksa IA (Implementation Arrangement) dan laporan portofolio per wahana untuk Apotek, PBF, dan Puskesmas. Khusus Tahap I program PKPA-2026-G1, status IA dicatat terpisah dan tidak menghambat pengajuan. MY PKPA menghitung PDF bertanda tangan yang tersedia di **Rekap Unggahan Portofolio** atau versi aktif laporan di menu **Sidang > Laporan Portofolio per Wahana**. Bila keduanya ada, PDF bertanda tangan ditampilkan dan wahana tetap dihitung sekali. IA tidak diunggah ke MY PKPA.
 
 ## Rekap nilai
 

@@ -8,12 +8,14 @@ use App\Models\KpAssignment;
 use App\Models\PkpaCompreSession;
 use App\Models\PkpaRotationRun;
 use App\Services\KpExamService;
+use App\Services\PkpaComprePortfolioReadiness;
+use App\Support\PkpaComprePolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class ExamRequestController extends Controller
 {
-    public function index(): View
+    public function index(PkpaComprePortfolioReadiness $readiness): View
     {
         $assignment = $this->activeAssignment();
         $coreId = request()->user()->core_user_id;
@@ -21,9 +23,19 @@ class ExamRequestController extends Controller
             ->whereHas('enrollment', fn ($q) => $q->whereIn('status', ['active', 'completed']))
             ->with('practiceDomain', 'program', 'rotationReport.currentVersion')->orderBy('id')->get()
             ->groupBy('pkpa_enrollment_id');
+        $pilotRuns = $compreRuns->filter(fn ($runs) => $runs->first()->program->code === PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM);
+        $pilotReports = collect();
+        if ($pilotRuns->isNotEmpty()) {
+            $scans = $readiness->scansByEnrollment($pilotRuns->first()->first()->program, $pilotRuns->keys());
+            $pilotReports = $pilotRuns->map(fn ($runs, $id) => $readiness->uploaded(
+                $runs->keyBy(fn ($run) => $run->compreVenueCode()),
+                $scans->get($id, []),
+            ));
+        }
 
         return view('student.exams.index', [
             'compreRuns' => $compreRuns,
+            'pilotReports' => $pilotReports,
             'compreSessions' => filled($coreId) ? PkpaCompreSession::query()->verified()
                 ->whereHas('enrollment', fn ($q) => $q->where('core_user_id', $coreId)
                     ->whereNull('deleted_at')->whereIn('status', ['active', 'completed']))

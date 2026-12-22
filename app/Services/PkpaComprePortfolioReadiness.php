@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PkpaCompreExaminerLink;
 use App\Models\PkpaCompreSession;
+use App\Models\PkpaProgram;
 use App\Models\PkpaRotationRun;
 use App\Support\PkpaComprePolicy;
 use Illuminate\Support\Collection;
@@ -11,6 +12,8 @@ use Illuminate\Support\Facades\Storage;
 
 class PkpaComprePortfolioReadiness
 {
+    public function __construct(private PkpaPortfolioUploadReport $portfolioUploads) {}
+
     public function runsByEnrollment(iterable $enrollmentIds): Collection
     {
         return PkpaRotationRun::query()->forCompreDocuments()->whereIn('pkpa_enrollment_id', $enrollmentIds)
@@ -18,13 +21,26 @@ class PkpaComprePortfolioReadiness
             ->groupBy('pkpa_enrollment_id')->map(fn ($runs) => $runs->keyBy(fn ($run) => $run->compreVenueCode()));
     }
 
-    public function uploaded(Collection $runs): array
+    public function scansByEnrollment(PkpaProgram $program, Collection $enrollmentIds): Collection
     {
-        return array_filter(PkpaComprePolicy::DOMAINS, function ($code) use ($runs) {
-            $version = $runs->get($code)?->rotationReport?->currentVersion;
+        return $this->portfolioUploads->documentsByEnrollment($program, $enrollmentIds)
+            ->map(fn ($documents) => array_filter([
+                'APT' => $documents['APT'] ?? null,
+                'PBF' => $documents['PBF'] ?? null,
+                'PKM' => $documents['PUSKESMAS'] ?? null,
+            ]));
+    }
 
-            return $version && Storage::disk($version->disk)->exists($version->path);
-        }, ARRAY_FILTER_USE_KEY);
+    public function uploaded(Collection $runs, array $scans): array
+    {
+        foreach (array_keys(array_diff_key(PkpaComprePolicy::DOMAINS, $scans)) as $code) {
+            $version = $runs->get($code)?->rotationReport?->currentVersion;
+            if ($version && Storage::disk($version->disk)->exists($version->path)) {
+                $scans[$code] = $version;
+            }
+        }
+
+        return $scans;
     }
 
     public function blocker(PkpaCompreSession $session, ?PkpaCompreExaminerLink $link): ?string
@@ -45,10 +61,15 @@ class PkpaComprePortfolioReadiness
     public function forSessions(Collection $sessions): Collection
     {
         $sessions = $sessions->filter(fn ($session) => PkpaComprePolicy::usesPortfolioOnly($session));
-        $runs = $this->runsByEnrollment($sessions->pluck('pkpa_enrollment_id')->unique());
+        if ($sessions->isEmpty()) {
+            return collect();
+        }
+        $ids = $sessions->pluck('pkpa_enrollment_id')->unique();
+        $runs = $this->runsByEnrollment($ids);
+        $scans = $this->scansByEnrollment($sessions->first()->enrollment->program, $ids);
 
-        return $sessions->mapWithKeys(function (PkpaCompreSession $session) use ($runs) {
-            $uploaded = $this->uploaded($runs->get($session->pkpa_enrollment_id, collect()));
+        return $sessions->mapWithKeys(function (PkpaCompreSession $session) use ($runs, $scans) {
+            $uploaded = $this->uploaded($runs->get($session->pkpa_enrollment_id, collect()), $scans->get($session->pkpa_enrollment_id, []));
             $missing = array_diff_key(PkpaComprePolicy::DOMAINS, $uploaded);
             $blocker = $this->blocker($session, $session->externalScore?->examinerLink);
 

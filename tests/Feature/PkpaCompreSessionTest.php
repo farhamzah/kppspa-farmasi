@@ -8,6 +8,7 @@ use App\Models\PkpaEnrollment;
 use App\Models\PkpaEnrollmentRequirement;
 use App\Models\PkpaPlacementPlan;
 use App\Models\PkpaPlacementPublication;
+use App\Models\PkpaPortfolioTemplate;
 use App\Models\PkpaPracticeDomain;
 use App\Models\PkpaPracticeDomainOption;
 use App\Models\PkpaPracticeSite;
@@ -17,9 +18,11 @@ use App\Models\PkpaRotationRun;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\PkpaCompreExternalService;
+use App\Services\PkpaPortfolioSignedDocumentService;
 use App\Services\PkpaRotationReportService;
 use App\Support\PkpaComprePolicy;
 use App\Support\PkpaCompreRubric;
+use App\Support\SimplePdfReport;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -297,6 +300,55 @@ class PkpaCompreSessionTest extends TestCase
         $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
         $this->get(route('student.pkpa-exams.index'))->assertOk()->assertSee('08:00–09:30 WIB')->assertDontSee('10:00–11:30 WIB');
         $this->post(route('management.pkpa-compre.sessions.submit-ready'), ['sessions' => [$incomplete->id]])->assertForbidden();
+    }
+
+    public function test_existing_signed_scans_qualify_without_separate_reports(): void
+    {
+        $disk = Storage::fake('local');
+        PkpaProgram::findOrFail($this->publication->pkpa_program_id)->update(['code' => PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM]);
+        [$data] = $this->fixture();
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post(route('management.pkpa-compre.sessions.store'), $data)->assertSessionHasNoErrors();
+        $session = PkpaCompreSession::sole();
+        $student = $this->user('mahasiswa');
+        $enrollment = $session->enrollment;
+        $enrollment->update(['core_user_id' => $student->core_user_id]);
+        $pdf = SimplePdfReport::table('Portofolio simulasi', [], ['Wahana'], [['Data fiktif']]);
+        $documents = app(PkpaPortfolioSignedDocumentService::class);
+        $scans = [];
+        foreach (['APT' => 'Apotek', 'PBF' => 'PBF', 'PEM' => 'Pemerintahan'] as $code => $name) {
+            $run = $this->documentRun($enrollment, $code, $name);
+            $template = PkpaPortfolioTemplate::create(['code' => 'PORT-'.$code, 'name' => $name, 'practice_domain_id' => $run->practice_domain_id]);
+            $portfolio = $run->currentPortfolio()->create([
+                'pkpa_portfolio_template_id' => $template->id, 'pkpa_enrollment_id' => $enrollment->id,
+                'pkpa_program_id' => $run->pkpa_program_id, 'practice_domain_id' => $run->practice_domain_id,
+                'current_key' => 'RUN:'.$run->id, 'is_current' => true, 'status' => 'draft',
+            ]);
+            $scans[$code] = $documents->store($portfolio, UploadedFile::fake()->createWithContent('scan.pdf', $pdf), $student);
+        }
+        $oldPbf = $scans['PBF'];
+        $scans['PBF'] = $documents->store($oldPbf->portfolio, UploadedFile::fake()->createWithContent('scan.pdf', $pdf), $student);
+        $path = $scans['PEM']->path;
+        $disk->delete($path);
+        $show = route('management.pkpa-compre.sessions.show', $session);
+        $this->get($show)->assertOk()->assertSee('2/3 laporan')->assertDontSee('Ajukan Sidang')
+            ->assertSee(route('pkpa-signed-documents.show', $scans['PBF']))->assertDontSee(route('pkpa-signed-documents.show', $oldPbf).'"');
+        $this->post(route('management.pkpa-compre.sessions.verify-eligibility', $session), ['intent' => 'submit'])
+            ->assertSessionHasErrors('reports');
+        $disk->put($path, $pdf);
+        $this->get($show)->assertOk()->assertSee('3/3 laporan')->assertSee('Ajukan Sidang');
+        $this->get(route('pkpa-signed-documents.show', $scans['PEM']))->assertOk();
+
+        $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
+        $this->get(route('student.pkpa-exams.index'))->assertOk()->assertSee('Tiga laporan lengkap.')
+            ->assertSee(route('pkpa-signed-documents.show', $scans['PEM']))->assertDontSee('Siapkan Laporan Portofolio');
+        $this->actingAs($this->user('mahasiswa'))->get(route('pkpa-signed-documents.show', $scans['PEM']))->assertForbidden();
+        $this->assertSame(0, PkpaCompreSession::verified()->count());
+
+        $this->artisan('pkpa:ajukan-kompre-2026', ['--actor' => $this->coordinator->email, '--apply' => true])
+            ->expectsOutput('1 jadwal diajukan. Tidak ada undangan atau tautan yang dikirim.')->assertSuccessful();
+        $this->assertSame(['ia' => false, 'safa' => true], $session->fresh()->eligibility_snapshot['checks']);
+        $this->assertSame($session->id, PkpaCompreSession::verified()->sole()->id);
     }
 
     public function test_schedule_report_uses_the_same_filters_for_preview_print_pdf_and_excel(): void

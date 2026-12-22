@@ -130,10 +130,13 @@ class PkpaCompreSessionController extends Controller
         $session->load('enrollment.program', 'externalScore.examinerLink', 'internalScores.events');
         $runs = $readiness->runsByEnrollment([$session->pkpa_enrollment_id])->get($session->pkpa_enrollment_id, collect());
         $portfolioOnly = PkpaComprePolicy::usesPortfolioOnly($session);
+        $scans = $portfolioOnly
+            ? $readiness->scansByEnrollment($session->enrollment->program, collect([$session->pkpa_enrollment_id]))->get($session->pkpa_enrollment_id, [])
+            : [];
 
         return view('management.pkpa-compre.session', [
             'session' => $session, 'summary' => PkpaComprePolicy::summary($session), 'runs' => $runs,
-            'portfolioOnly' => $portfolioOnly, 'uploaded' => $portfolioOnly ? $readiness->uploaded($runs) : [],
+            'portfolioOnly' => $portfolioOnly, 'uploaded' => $portfolioOnly ? $readiness->uploaded($runs, $scans) : [], 'scans' => $scans,
             'blocker' => $portfolioOnly ? $readiness->blocker($session, $session->externalScore?->examinerLink) : null,
         ]);
     }

@@ -65,7 +65,9 @@
                     @php($run = $runs->get($code))
                     <li class="grid gap-1 py-2 sm:grid-cols-[10rem_1fr]">
                         <span class="font-semibold">{{ $venue }}</span>
-                        @if($version = $run?->rotationReport?->currentVersion)
+                        @if(isset($scans[$code]))
+                            <a class="break-all text-cyan-800 underline" href="{{ route('pkpa-signed-documents.show', $scans[$code]) }}">PDF bertanda tangan: {{ $scans[$code]->download_filename }}</a>
+                        @elseif($version = $run?->rotationReport?->currentVersion)
                             @if(! $portfolioOnly || isset($uploaded[$code]))
                                 <a class="break-all text-cyan-800 underline" href="{{ route('management.pkpa-compre.report.download', $version) }}">{{ $version->original_filename }}</a>
                             @else

@@ -82,20 +82,10 @@ class PkpaPortfolioUploadReport
                 ->where('student_name_snapshot', 'like', '%'.$search.'%')->orWhere('student_number', 'like', '%'.$search.'%')))
             ->orderBy('student_name_snapshot')->orderBy('id')->get(['id', 'student_name_snapshot', 'student_number']);
 
-        $uploads = $this->portfolios($program)->whereIntegerInRaw('pkpa_enrollment_id', $students->modelKeys())
-            ->whereHas('latestSignedDocument')->with('latestSignedDocument')->get()->groupBy('pkpa_enrollment_id');
+        $uploads = $this->documentsByEnrollment($program, collect($students->modelKeys()));
 
         return $students->map(function (PkpaEnrollment $student) use ($uploads) {
-            $documents = [];
-            foreach ($uploads->get($student->id, []) as $portfolio) {
-                $code = $this->wahana($portfolio);
-                $document = $portfolio->latestSignedDocument;
-                if ($code && ! isset($documents[$code]) && $this->isAvailable($document)) {
-                    $documents[$code] = $document;
-                }
-            }
-
-            return ['student' => $student, 'documents' => $documents];
+            return ['student' => $student, 'documents' => $uploads->get($student->id, [])];
         })->filter(function (array $row) use ($filters) {
             $target = $filters['wahana'] ?? null;
             $status = $filters['upload'] ?? null;
@@ -105,6 +95,24 @@ class PkpaPortfolioUploadReport
 
             return isset($row['documents'][$target]) === ($status === 'uploaded');
         })->values();
+    }
+
+    public function documentsByEnrollment(PkpaProgram $program, Collection $enrollmentIds): Collection
+    {
+        return $this->portfolios($program)->whereIntegerInRaw('pkpa_enrollment_id', $enrollmentIds)
+            ->whereHas('latestSignedDocument')->with('latestSignedDocument')->get()->groupBy('pkpa_enrollment_id')
+            ->map(function (Collection $portfolios) {
+                $documents = [];
+                foreach ($portfolios as $portfolio) {
+                    $code = $this->wahana($portfolio);
+                    $document = $portfolio->latestSignedDocument;
+                    if ($code && ! isset($documents[$code]) && $this->isAvailable($document)) {
+                        $documents[$code] = $document;
+                    }
+                }
+
+                return $documents;
+            });
     }
 
     public function isAvailable(?PkpaPortfolioSignedDocument $document): bool

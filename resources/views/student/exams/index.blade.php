@@ -18,8 +18,10 @@
                 </span>
             </div>
             @if($compreSessions->isEmpty())
-                @if($compreRuns->count() === 1 && $compreRuns->first()->first()->program->code === \App\Support\PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM)
-                    <p class="mt-2 text-sm text-slate-600">Unggah laporan portofolio Apotek, PBF, dan Puskesmas. Jadwal tampil setelah koordinator mengajukan sidang.</p>
+                @if($pilotReports->count() === 1 && count($pilotReports->first()) === 3)
+                    <p class="mt-2 text-sm font-semibold text-emerald-800">Tiga laporan lengkap. Menunggu pengajuan sidang oleh koordinator.</p>
+                @elseif($pilotReports->isNotEmpty())
+                    <p class="mt-2 text-sm text-slate-600">Lengkapi laporan yang masih kurang. PDF bertanda tangan yang sudah diunggah di Portofolio tidak perlu diunggah ulang.</p>
                 @else
                     <p class="mt-2 text-sm text-slate-600">Jadwal tampil setelah koordinator memeriksa kelengkapan syarat sidang.</p>
                 @endif

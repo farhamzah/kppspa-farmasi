@@ -125,7 +125,9 @@ class PkpaCompreScheduleService
                         throw ValidationException::withMessages(['schedule' => $blocker]);
                     }
                     $runs = $readiness->runsByEnrollment([$session->pkpa_enrollment_id])->get($session->pkpa_enrollment_id, collect());
-                    $missing = array_diff_key(PkpaComprePolicy::DOMAINS, $readiness->uploaded($runs));
+                    $scans = $readiness->scansByEnrollment($session->enrollment->program, collect([$session->pkpa_enrollment_id]))
+                        ->get($session->pkpa_enrollment_id, []);
+                    $missing = array_diff_key(PkpaComprePolicy::DOMAINS, $readiness->uploaded($runs, $scans));
                     if ($missing) {
                         throw ValidationException::withMessages(['reports' => 'Laporan portofolio belum lengkap: '.implode(', ', $missing).'.']);
                     }
