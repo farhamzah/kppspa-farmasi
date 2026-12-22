@@ -35,4 +35,13 @@ class PkpaCompreSession extends Model
     {
         return $query->whereNotNull('eligibility_snapshot->verified_at');
     }
+
+    public function roomLabel(): string
+    {
+        if (preg_match('/^(.+) \/ LT(\d+)-RUANG-(\d+)$/', $this->room, $parts)) {
+            return $parts[1].', Lantai '.$parts[2].', Ruang '.$parts[3];
+        }
+
+        return $this->room;
+    }
 }

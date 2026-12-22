@@ -19,6 +19,13 @@ class PkpaComprePolicy
 
     public const DURATION = 90;
 
+    public const PORTFOLIO_ONLY_PROGRAM = 'PKPA-2026-G1';
+
+    public static function usesPortfolioOnly(PkpaCompreSession $session): bool
+    {
+        return $session->stage === 'I' && $session->enrollment?->program?->code === self::PORTFOLIO_ONLY_PROGRAM;
+    }
+
     public static function confirmedChecks(PkpaCompreSession $session): array
     {
         return array_filter(array_intersect_key($session->eligibility_snapshot['checks'] ?? [], self::CHECKS));

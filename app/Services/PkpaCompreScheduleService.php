@@ -10,11 +10,34 @@ use App\Models\User;
 use App\Support\PkpaComprePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class PkpaCompreScheduleService
 {
+    public function portfolioOnlySessions(): Builder
+    {
+        return PkpaCompreSession::where('stage', 'I')->whereHas('enrollment.program',
+            fn ($q) => $q->where('code', PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM))
+            ->with('enrollment.program', 'externalScore.examinerLink');
+    }
+
+    public function submitReadyPortfolios(Collection $sessions, User $actor): int
+    {
+        return $sessions->filter(function (PkpaCompreSession $session) use ($actor) {
+            if (! PkpaComprePolicy::usesPortfolioOnly($session) || isset($session->eligibility_snapshot['verified_at'])) {
+                return false;
+            }
+            try {
+                return $this->verifyEligibility($session, [], $actor);
+            } catch (ValidationException) {
+                // Readiness may change between preview and submission.
+                return false;
+            }
+        })->count();
+    }
+
     public function assessors(): Builder
     {
         return User::where('status', 'active')->whereNotNull('core_user_id')
@@ -86,12 +109,40 @@ class PkpaCompreScheduleService
         }, 3);
     }
 
-    public function verifyEligibility(PkpaCompreSession $session, array $confirmed, User $actor): bool
+    public function verifyEligibility(PkpaCompreSession $session, array $confirmed, User $actor, bool $submit = true, ?bool $ia = null): bool
     {
-        return DB::transaction(function () use ($session, $confirmed, $actor) {
-            $link = PkpaCompreExaminerLink::query()->lockForUpdate()->findOrFail($session->externalScore->examiner_link_id);
+        return DB::transaction(function () use ($session, $confirmed, $actor, $submit, $ia) {
+            $link = PkpaCompreExaminerLink::query()->lockForUpdate()->find($session->externalScore->examiner_link_id);
             $session = PkpaCompreSession::query()->lockForUpdate()->findOrFail($session->id);
             $before = $session->eligibility_snapshot;
+            if (PkpaComprePolicy::usesPortfolioOnly($session)) {
+                $readiness = app(PkpaComprePortfolioReadiness::class);
+                $after = $before ?? [];
+                $after['checks']['ia'] = $ia ?? (bool) ($after['checks']['ia'] ?? false);
+                if (! isset($after['verified_at']) && $submit) {
+                    $blocker = $readiness->blocker($session, $link);
+                    if ($blocker) {
+                        throw ValidationException::withMessages(['schedule' => $blocker]);
+                    }
+                    $runs = $readiness->runsByEnrollment([$session->pkpa_enrollment_id])->get($session->pkpa_enrollment_id, collect());
+                    $missing = array_diff_key(PkpaComprePolicy::DOMAINS, $readiness->uploaded($runs));
+                    if ($missing) {
+                        throw ValidationException::withMessages(['reports' => 'Laporan portofolio belum lengkap: '.implode(', ', $missing).'.']);
+                    }
+                    $after['checks']['safa'] = true;
+                    $after['verified_by'] = $actor->id;
+                    $after['verified_at'] = now()->toIso8601String();
+                }
+                if ($after !== $before) {
+                    $after['updated_by'] = $actor->id;
+                    $after['updated_at'] = now()->toIso8601String();
+                    $session->update(['eligibility_snapshot' => $after]);
+                    app(PkpaAuditService::class)->record($actor, 'compre_eligibility_updated', $session, $before, $after);
+                }
+
+                return isset($after['verified_at']);
+            }
+
             if (isset($before['verified_at'])) {
                 return true;
             }
@@ -99,7 +150,7 @@ class PkpaCompreScheduleService
             $checks = collect(PkpaComprePolicy::CHECKS)
                 ->map(fn ($label, $key) => in_array($confirmed[$key] ?? null, ['yes', 'on', 1, '1', true, 'true'], true))->all();
             $after = ['checks' => $checks, 'updated_by' => $actor->id, 'updated_at' => now()->toIso8601String()];
-            if (! in_array(false, $checks, true) && $session->ends_at->isFuture() && $link->isAvailable()
+            if (! in_array(false, $checks, true) && $session->ends_at->isFuture() && $link?->isAvailable()
                 && $link->expires_at->gt($session->ends_at)
                 && $session->enrollment()->whereNull('deleted_at')->whereIn('status', ['active', 'completed'])->exists()) {
                 $after['verified_by'] = $actor->id;

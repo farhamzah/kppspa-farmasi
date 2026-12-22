@@ -37,7 +37,7 @@ class PkpaCompreExternalController extends Controller
         return view('external.pkpa-compre.score', ['link' => $link, 'score' => $score,
             'examLabel' => $link->exam_label, 'assessorName' => $link->examiner_name,
             'assignmentLabel' => PkpaComprePolicy::coverage($session, $session->external_domain),
-            'schedule' => $session->starts_at->format('d/m/Y H:i').' - '.$session->ends_at->format('H:i').' WIB / '.$session->room,
+            'schedule' => $session->starts_at->format('d/m/Y H:i').' - '.$session->ends_at->format('H:i').' WIB / '.$session->roomLabel(),
             'backUrl' => route('pkpa-compre.external.index'), 'saveUrl' => route('pkpa-compre.external.save', $score),
             'correctionReason' => $score->status === 'correction' ? $score->events()->where('action', 'reopened')->first()?->reason : null]);
     }

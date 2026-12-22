@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Services\PkpaCompreInvitationDraftService;
 use App\Services\PkpaCompreRosterImportService;
 use App\Services\PkpaCompreScheduleService;
 use Illuminate\Console\Command;
@@ -16,11 +17,12 @@ class ImportPkpaCompre2026Command extends Command
     protected $signature = 'pkpa:import-compre-2026
         {file : Jalur JSON daftar undangan, di luar direktori publik}
         {--actor= : Email akun Koordinator PKPA aktif}
-        {--apply : Simpan semua sesi yang lolos sebagai draf}';
+        {--undangan-eksternal : Siapkan draf surat saja, tanpa impor jadwal}
+        {--apply : Simpan sebagai draf setelah preview diperiksa}';
 
     protected $description = 'Periksa dan impor jadwal Sidang Komprehensif 29-30 Desember 2026 dari dua undangan.';
 
-    public function handle(PkpaCompreRosterImportService $import, PkpaCompreScheduleService $schedule): int
+    public function handle(PkpaCompreRosterImportService $import, PkpaCompreScheduleService $schedule, PkpaCompreInvitationDraftService $invitations): int
     {
         try {
             $file = (string) $this->argument('file');
@@ -53,6 +55,15 @@ class ImportPkpaCompre2026Command extends Command
                 throw new RuntimeException('Isi --actor dengan email akun Koordinator PKPA aktif.');
             }
             $apply = (bool) $this->option('apply');
+            if ($this->option('undangan-eksternal')) {
+                $result = $invitations->fromRoster($document, $actor, $apply, $import);
+                $this->table(['Draf sudah ada', $apply ? 'Draf surat disimpan' : 'Siap disimpan'], [[$result['existing'], $result['new']]]);
+                $this->info($apply
+                    ? 'Draf tersimpan di Surat Undangan Eksternal. Tidak ditandatangani, tidak dikirim, dan tidak mengubah jadwal.'
+                    : 'Preview draf lulus. Tidak ada data yang disimpan. Gunakan --apply setelah diperiksa.');
+
+                return self::SUCCESS;
+            }
             $result = $import->run($document, $schedule, $actor, $apply);
             $this->table(['29 Desember', '30 Desember', 'Sudah cocok', $apply ? 'Draf disimpan' : 'Siap disimpan sebagai draf'], [
                 [18, 18, $result['existing'], $result['new']],
@@ -63,7 +74,7 @@ class ImportPkpaCompre2026Command extends Command
 
             return self::SUCCESS;
         } catch (Throwable $error) {
-            $this->error('Impor dihentikan. Tidak ada sesi baru disimpan.');
+            $this->error('Impor dihentikan. Tidak ada sesi atau draf surat baru disimpan.');
             $message = $error instanceof ValidationException ? implode(PHP_EOL, $error->validator->errors()->all()) : $error->getMessage();
             $this->line($message);
 

@@ -162,12 +162,18 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::prefix('pkpa-kompre-jadwal')->name('pkpa-compre.sessions.')->group(function () {
                 Route::get('/', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'index'])->name('index');
                 Route::post('/', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'store'])->name('store');
+                Route::post('ajukan-lengkap', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'submitReady'])->name('submit-ready');
+                Route::get('laporan', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'reportPreview'])->name('report.preview');
+                Route::get('laporan/pdf', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'reportPdf'])->middleware('throttle:pkpa-downloads')->name('report.pdf');
+                Route::get('laporan/excel', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'reportExcel'])->middleware('throttle:pkpa-downloads')->name('report.excel');
                 Route::get('{session}', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'show'])->name('show');
                 Route::post('{session}/verifikasi-syarat', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'verifyEligibility'])->name('verify-eligibility');
                 Route::get('{session}/undangan', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'invitation'])->name('invitation');
             });
             Route::get('pkpa-kompre-laporan/{version}', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'downloadReport'])->middleware('throttle:pkpa-downloads')->name('pkpa-compre.report.download');
             Route::get('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'index'])->name('pkpa-compre.index');
+            Route::get('pkpa-kompre-undangan-eksternal', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'index'])->name('pkpa-compre.invitation-drafts.index');
+            Route::get('pkpa-kompre-undangan-eksternal/{draft}', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'show'])->name('pkpa-compre.invitation-drafts.show');
             Route::post('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'store'])->name('pkpa-compre.store');
             Route::get('pkpa-kompre-penguji/{link}', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'show'])->name('pkpa-compre.show');
             Route::post('pkpa-kompre-penguji/{link}/revoke', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'revoke'])->name('pkpa-compre.revoke');

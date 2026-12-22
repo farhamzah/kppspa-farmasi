@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title','Ujian PKPA - '.config('app.name'))
-@section('page_title','Ujian PKPA')
+@section('page_title', $compreRuns->isNotEmpty() || $compreSessions->isNotEmpty() ? 'Sidang Komprehensif' : 'Ujian PKPA')
 
 @section('content')
 <div class="space-y-5">
@@ -9,23 +9,42 @@
         <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{{ $errors->first() }}</div>
     @endif
 
-    @if($compreRuns->isNotEmpty())
-        @include('student.exams.compre-documents')
+    @if($compreRuns->isNotEmpty() || $compreSessions->isNotEmpty())
+        <section class="rounded-lg border border-slate-200 bg-white p-4 sm:p-6" aria-labelledby="student-compre-schedule">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg font-bold" id="student-compre-schedule">Jadwal Sidang Komprehensif</h2>
+                <span class="rounded-md px-2 py-1 text-xs font-semibold {{ $compreSessions->isEmpty() ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800' }}">
+                    {{ $compreSessions->isEmpty() ? 'Belum tersedia' : 'Terverifikasi' }}
+                </span>
+            </div>
+            @if($compreSessions->isEmpty())
+                @if($compreRuns->count() === 1 && $compreRuns->first()->first()->program->code === \App\Support\PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM)
+                    <p class="mt-2 text-sm text-slate-600">Unggah laporan portofolio Apotek, PBF, dan Puskesmas. Jadwal tampil setelah koordinator mengajukan sidang.</p>
+                @else
+                    <p class="mt-2 text-sm text-slate-600">Jadwal tampil setelah koordinator memeriksa kelengkapan syarat sidang.</p>
+                @endif
+            @else
+                <ul class="mt-3 divide-y divide-slate-200">
+                    @foreach($compreSessions as $session)
+                        <li class="py-3">
+                            <h3 class="text-base font-bold">{{ $session->starts_at->locale('id')->translatedFormat('l, j F Y') }}</h3>
+                            <dl class="mt-2 grid gap-2 text-sm sm:grid-cols-[minmax(0,0.5fr)_minmax(0,1.5fr)]">
+                                <div><dt class="font-semibold">Waktu</dt><dd class="text-slate-600 tabular-nums">{{ $session->starts_at->format('H:i') }}–{{ $session->ends_at->format('H:i') }} WIB</dd></div>
+                                <div><dt class="font-semibold">Tempat</dt><dd class="break-words text-slate-600">{{ $session->roomLabel() }}</dd></div>
+                            </dl>
+                            <p class="mt-2 text-xs font-semibold text-slate-600">Tahap {{ $session->stage }}</p>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+            @if($compreRuns->isNotEmpty())
+                <a class="mt-3 inline-flex min-h-10 items-center rounded-md border border-cyan-700 px-3 text-sm font-semibold text-cyan-800" href="#berkas-sidang">Lihat Laporan Portofolio</a>
+            @endif
+        </section>
     @endif
 
-    @if($compreSessions->isNotEmpty())
-        <section class="bg-white p-4 sm:p-6">
-            <h2 class="text-lg font-bold">Jadwal Sidang Komprehensif</h2>
-            <ul class="mt-2 divide-y divide-slate-200">
-                @foreach($compreSessions as $session)
-                    <li class="py-3">
-                        <p class="font-semibold">Tahap {{ $session->stage }}</p>
-                        <p class="text-sm">{{ $session->starts_at->format('d/m/Y H:i') }} - {{ $session->ends_at->format('H:i') }} WIB</p>
-                        <p class="text-sm text-slate-600">{{ $session->room }}</p>
-                    </li>
-                @endforeach
-            </ul>
-        </section>
+    @if($compreRuns->isNotEmpty())
+        @include('student.exams.compre-documents')
     @endif
 
     @if(! $assignment && $compreSessions->isEmpty() && $compreRuns->isEmpty())

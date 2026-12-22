@@ -17,12 +17,15 @@ use App\Models\PkpaRotationRun;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\PkpaCompreExternalService;
+use App\Services\PkpaRotationReportService;
 use App\Support\PkpaComprePolicy;
 use App\Support\PkpaCompreRubric;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -118,6 +121,12 @@ class PkpaCompreSessionTest extends TestCase
         $this->get(route('management.pkpa-compre.sessions.show', $session))->assertOk()->assertSee('1 dari 2')
             ->assertSee('Simpan Verifikasi')->assertDontSee('Google Drive');
         $this->get(route('management.pkpa-compre.sessions.index'))->assertOk()->assertSee('Draf / 1 dari 2');
+        $filterUrl = route('management.pkpa-compre.sessions.index', ['q' => 'Peserta Simulasi', 'date' => '2026-12-29', 'status' => 'draft']);
+        $this->get($filterUrl)->assertOk()->assertSee($studentName)->assertSee('Periksa Syarat');
+        $this->get(route('management.pkpa-compre.sessions.index', ['date' => '2026-12-30', 'status' => 'draft']))
+            ->assertOk()->assertSee('Tidak ada jadwal yang cocok dengan filter.')->assertDontSee($studentName);
+        $this->get(route('management.pkpa-compre.sessions.index', ['status' => 'verified']))
+            ->assertOk()->assertDontSee($studentName);
         $this->assertArrayNotHasKey('verified_at', $session->fresh()->eligibility_snapshot);
 
         $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
@@ -141,7 +150,8 @@ class PkpaCompreSessionTest extends TestCase
         $this->actingAs($users[0])->withSession(['active_role' => 'penguji']);
         $this->get(route('pkpa-compre.internal.index'))->assertOk()->assertSee($studentName);
         $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
-        $this->get(route('student.pkpa-exams.index'))->assertOk()->assertSee('Jadwal Sidang Komprehensif')->assertSee('29/12/2026 08:00')->assertDontSee($token);
+        $this->get(route('student.pkpa-exams.index'))->assertOk()->assertSee('Jadwal Sidang Komprehensif')->assertSee('29 Desember 2026')
+            ->assertSee('08:00–09:30 WIB')->assertDontSee($token);
         $this->actingAs($this->user('mahasiswa'))->withSession(['active_role' => 'mahasiswa']);
         $this->get(route('student.pkpa-exams.index'))->assertOk()->assertDontSee('Jadwal Sidang Komprehensif');
     }
@@ -205,7 +215,7 @@ class PkpaCompreSessionTest extends TestCase
 
         $studentPage = route('student.pkpa-exams.index');
         $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
-        $this->get($studentPage)->assertOk()->assertSee('Laporan Portofolio per Wahana')->assertSee('Apotek')
+        $this->get($studentPage)->assertOk()->assertSee('Belum tersedia')->assertSee('Laporan Portofolio per Wahana')->assertSee('Apotek')
             ->assertSee('PBF')->assertSee('Puskesmas')->assertSee('Siapkan Laporan Portofolio')
             ->assertDontSee('Unggah IA')->assertDontSee('Kesiapan Ujian');
         $this->post($studentPage.'/ia/rotasi/'.$run->id)->assertNotFound();
@@ -230,6 +240,112 @@ class PkpaCompreSessionTest extends TestCase
             ->assertSee(PkpaComprePolicy::CHECKS['ia'])->assertSee('Laporan-Puskesmas.pdf')->assertDontSee('IA belum ada');
         $this->get(route('management.pkpa-compre.report.download', $version))->assertDownload('Laporan-Puskesmas.pdf');
         $this->assertArrayNotHasKey('verified_at', $session->fresh()->eligibility_snapshot);
+    }
+
+    public function test_portfolio_only_batch_rechecks_uploaded_files_and_does_not_require_ia(): void
+    {
+        Storage::fake('local');
+        PkpaProgram::findOrFail($this->publication->pkpa_program_id)->update(['code' => PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM]);
+        [$first] = $this->fixture();
+        [$second] = $this->fixture();
+        $second['starts_at'] = '2026-12-29T10:00';
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post(route('management.pkpa-compre.sessions.store'), $first)->assertSessionHasNoErrors();
+        $this->post(route('management.pkpa-compre.sessions.store'), $second)->assertSessionHasNoErrors();
+        [$ready, $incomplete] = PkpaCompreSession::orderBy('starts_at')->get()->all();
+        $student = $this->user('mahasiswa');
+        $enrollment = $ready->enrollment;
+        $enrollment->update(['core_user_id' => $student->core_user_id]);
+        $reports = app(PkpaRotationReportService::class);
+        foreach (['APT' => 'Apotek', 'PBF' => 'PBF', 'PEM' => 'Pemerintahan'] as $code => $name) {
+            $run = $this->documentRun($enrollment, $code, $name);
+            $report = $reports->reportForRun($run, $student);
+            $version = $reports->uploadVersion($report, UploadedFile::fake()->create("Laporan-{$code}.pdf", 1, 'application/pdf'), [], $student);
+        }
+
+        $verify = route('management.pkpa-compre.sessions.verify-eligibility', $ready);
+        $disk = Storage::disk($version->disk);
+        $file = $disk->get($version->path);
+        $disk->delete($version->path);
+        $this->post($verify, ['checks' => $this->checks()])->assertSessionHasErrors('reports');
+        $this->assertArrayNotHasKey('verified_at', $ready->fresh()->eligibility_snapshot);
+        $this->get(route('management.pkpa-compre.sessions.show', $ready))
+            ->assertOk()->assertSee('2/3 laporan')->assertSee('Berkas belum tersedia.')->assertDontSee('Ajukan Sidang');
+        $disk->put($version->path, $file);
+
+        $this->post($verify, ['intent' => 'save-ia', 'ia' => 0])->assertSessionHasNoErrors();
+        $this->assertArrayNotHasKey('verified_at', $ready->fresh()->eligibility_snapshot);
+        $this->get(route('management.pkpa-compre.sessions.index'))
+            ->assertOk()->assertSee('Siap Diajukan')->assertSee('Ajukan 1 Sidang')->assertSee('Laporan Belum Lengkap');
+        $this->get(route('management.pkpa-compre.sessions.report.preview'))
+            ->assertOk()->assertSee('Siap Diajukan (3/3 laporan)')->assertSee('Draf (0/3 laporan)');
+        $this->artisan('pkpa:ajukan-kompre-2026', ['--actor' => $this->coordinator->email])->assertSuccessful();
+        $this->assertSame(0, PkpaCompreSession::verified()->count());
+
+        $this->post(route('management.pkpa-compre.sessions.submit-ready'), ['sessions' => [$ready->id, $incomplete->id]])
+            ->assertSessionHas('status', '1 sidang diajukan. 1 tidak diajukan; periksa status terbaru.');
+        $this->assertSame($ready->id, PkpaCompreSession::verified()->sole()->id);
+        $verified = $ready->fresh()->eligibility_snapshot;
+        $this->assertSame(['ia' => false, 'safa' => true], $verified['checks']);
+        $this->artisan('pkpa:ajukan-kompre-2026', ['--actor' => $this->coordinator->email, '--apply' => true])
+            ->expectsOutput('0 jadwal diajukan. Tidak ada undangan atau tautan yang dikirim.')->assertSuccessful();
+        $this->assertSame($verified, $ready->fresh()->eligibility_snapshot);
+        $this->post($verify, ['intent' => 'save-ia', 'ia' => 1])->assertSessionHasNoErrors();
+        $this->assertTrue($ready->fresh()->eligibility_snapshot['checks']['ia']);
+        $this->assertSame($verified['verified_at'], $ready->fresh()->eligibility_snapshot['verified_at']);
+
+        $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
+        $this->get(route('student.pkpa-exams.index'))->assertOk()->assertSee('08:00–09:30 WIB')->assertDontSee('10:00–11:30 WIB');
+        $this->post(route('management.pkpa-compre.sessions.submit-ready'), ['sessions' => [$incomplete->id]])->assertForbidden();
+    }
+
+    public function test_schedule_report_uses_the_same_filters_for_preview_print_pdf_and_excel(): void
+    {
+        [$first, $token] = $this->fixture();
+        [$second] = $this->fixture();
+        PkpaCompreExternalScore::findOrFail($first['external_score_id'])->update([
+            'student_name_snapshot' => 'Peserta Laporan', 'student_number_snapshot' => '00260000000001',
+        ]);
+        PkpaCompreExternalScore::findOrFail($second['external_score_id'])->update([
+            'student_name_snapshot' => 'Peserta Di Luar Filter', 'student_number_snapshot' => '00260000000002',
+        ]);
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $store = route('management.pkpa-compre.sessions.store');
+        $this->post($store, $first + ['room_number' => 'LT4-RUANG-1'])->assertSessionHasNoErrors();
+        $this->post($store, $second + ['room_number' => 'LT4-RUANG-2'])->assertSessionHasNoErrors();
+        $query = ['program_id' => $this->publication->pkpa_program_id, 'q' => '00260000000001', 'date' => '2026-12-29', 'status' => 'draft'];
+        $preview = route('management.pkpa-compre.sessions.report.preview', $query);
+        $pdfUrl = route('management.pkpa-compre.sessions.report.pdf', $query);
+        $xlsxUrl = route('management.pkpa-compre.sessions.report.excel', $query);
+        $this->get(route('management.pkpa-compre.sessions.index', $query))->assertOk()
+            ->assertSee($preview)->assertSee($pdfUrl)->assertSee($xlsxUrl);
+        $this->get($preview)->assertOk()->assertSee('Peserta Laporan')->assertSee('Lantai 4, Ruang 1')
+            ->assertSee('Penguji Eksternal')->assertSee('Draf (0/2 syarat)')
+            ->assertDontSee('Peserta Di Luar Filter')->assertDontSee($token)->assertDontSee('Rekap 60/40');
+        $this->get(route('management.pkpa-compre.sessions.report.preview', $query + ['print' => 1]))
+            ->assertOk()->assertSee('onload="window.print()"', false)->assertDontSee('Peserta Di Luar Filter');
+        $this->get(route('management.pkpa-compre.sessions.report.preview', array_replace($query, ['status' => 'verified'])))
+            ->assertOk()->assertSee('Tidak ada jadwal sesuai filter.');
+
+        $pdf = $this->get($pdfUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertDownload('jadwal-sidang-komprehensif-pkpa.pdf');
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+        $this->assertStringContainsString('Peserta Laporan', $pdf->getContent());
+        $this->assertStringNotContainsString('Peserta Di Luar Filter', $pdf->getContent());
+
+        $xlsx = $this->get($xlsxUrl)->assertOk()->assertDownload('jadwal-sidang-komprehensif-pkpa.xlsx');
+        $book = IOFactory::load($xlsx->baseResponse->getFile()->getPathname());
+        $sheet = $book->getActiveSheet();
+        $this->assertSame('Peserta Laporan', $sheet->getCell('E4')->getValue());
+        $this->assertSame('00260000000001', $sheet->getCell('F4')->getValue());
+        $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('F4')->getDataType());
+        $this->assertSame('Draf (0/2 syarat)', $sheet->getCell('K4')->getValue());
+        $this->assertSame(4, $sheet->getHighestDataRow());
+        $book->disconnectWorksheets();
+
+        $this->actingAs($this->user('mahasiswa'))->withSession(['active_role' => 'mahasiswa']);
+        foreach ([$preview, $pdfUrl, $xlsxUrl] as $url) {
+            $this->get($url)->assertForbidden();
+        }
     }
 
     private function documentRun(PkpaEnrollment $enrollment, string $code, string $name): PkpaRotationRun

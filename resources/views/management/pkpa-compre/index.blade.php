@@ -4,7 +4,10 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
         <h1 class="text-2xl font-bold text-slate-950">Penguji Eksternal Komprehensif</h1>
-        <a class="rounded-lg border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800" href="{{ route('management.pkpa-compre.sessions.index', ['program_id' => $programId]) }}">Jadwal &amp; Rekap Komprehensif</a>
+        <div class="flex flex-wrap gap-2">
+            <a class="rounded-lg border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800" href="{{ route('management.pkpa-compre.sessions.index', ['program_id' => $programId]) }}">Jadwal &amp; Rekap Komprehensif</a>
+            <a class="rounded-lg border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800" href="{{ route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $programId]) }}">Surat Undangan Eksternal</a>
+        </div>
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <label for="program-filter" class="text-sm font-semibold">Program</label>
             <select id="program-filter" name="program_id" class="max-w-full rounded-lg border border-slate-300 p-2">

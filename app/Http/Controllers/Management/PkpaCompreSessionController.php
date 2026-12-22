@@ -2,31 +2,76 @@
 
 namespace App\Http\Controllers\Management;
 
+use App\Exports\PkpaCompreScheduleExport;
 use App\Http\Controllers\Controller;
 use App\Models\PkpaCompreExternalScore;
 use App\Models\PkpaCompreSession;
 use App\Models\PkpaRotationReportVersion;
-use App\Models\PkpaRotationRun;
+use App\Services\PkpaComprePortfolioReadiness;
+use App\Services\PkpaCompreScheduleReport;
 use App\Services\PkpaCompreScheduleService;
 use App\Services\PkpaRotationReportService;
 use App\Support\PkpaComprePolicy;
+use App\Support\SimplePdfReport;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Maatwebsite\Excel\Facades\Excel;
 
 class PkpaCompreSessionController extends Controller
 {
-    public function index(Request $request, PkpaCompreScheduleService $schedule)
+    public function index(Request $request, PkpaCompreScheduleService $schedule, PkpaCompreScheduleReport $report, PkpaComprePortfolioReadiness $readiness)
     {
         $programId = $request->integer('program_id');
-        $sessions = PkpaCompreSession::with('externalScore.examinerLink', 'internalScores')
-            ->when($programId, fn ($q) => $q->whereHas('enrollment', fn ($q) => $q->where('pkpa_program_id', $programId)))
-            ->orderBy('starts_at')->paginate(20)->withQueryString();
+        $filters = $this->filters($request);
+        $base = $report->programSessions($programId);
+        $total = (clone $base)->count();
+        $verified = (clone $base)->verified()->count();
+        $sessions = $report->filtered($base, $filters)
+            ->with('enrollment.program', 'externalScore.examinerLink', 'internalScores')->paginate(40)->withQueryString();
+        $progress = $readiness->forSessions($sessions->getCollection());
         $external = PkpaCompreExternalScore::whereHas('examinerLink', fn ($q) => $q->whereNull('revoked_at')
             ->where('expires_at', '>', now())->when($programId, fn ($q) => $q->where('pkpa_program_id', $programId)))
             ->whereDoesntHave('linkedSession')->with('examinerLink')->orderBy('student_name_snapshot')->get();
 
         return view('management.pkpa-compre.sessions', [
-            'sessions' => $sessions, 'externalScores' => $external,
+            'sessions' => $sessions, 'externalScores' => $external, 'programId' => $programId, 'filters' => $filters, 'progress' => $progress,
+            'counts' => ['all' => $total, 'draft' => $total - $verified, 'verified' => $verified],
             'assessors' => $schedule->assessors()->orderBy('name')->get(),
+        ]);
+    }
+
+    public function reportPreview(Request $request, PkpaCompreScheduleReport $report)
+    {
+        return response()->view('management.pkpa-compre.schedule-report', $report->data($request->integer('program_id'), $this->filters($request)) + [
+            'printMode' => $request->boolean('print'),
+        ], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function reportPdf(Request $request, PkpaCompreScheduleReport $report)
+    {
+        $data = $report->data($request->integer('program_id'), $this->filters($request));
+        $metadata = array_map(fn ($value) => Str::limit($value, 55), $data['metadata']);
+
+        return response(SimplePdfReport::table($data['title'], $metadata, $data['headings'], $data['rows']), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="jadwal-sidang-komprehensif-pkpa.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function reportExcel(Request $request, PkpaCompreScheduleReport $report)
+    {
+        $data = $report->data($request->integer('program_id'), $this->filters($request));
+
+        return Excel::download(new PkpaCompreScheduleExport($data['rows'], $data['metadata']), 'jadwal-sidang-komprehensif-pkpa.xlsx', headers: ['Cache-Control' => 'private, no-store']);
+    }
+
+    private function filters(Request $request): array
+    {
+        return $request->validate([
+            'q' => ['nullable', 'string', 'max:150'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'status' => ['nullable', 'in:draft,verified'],
         ]);
     }
 
@@ -47,24 +92,50 @@ class PkpaCompreSessionController extends Controller
 
     public function verifyEligibility(Request $request, PkpaCompreSession $session, PkpaCompreScheduleService $schedule)
     {
-        $rules = ['checks' => ['sometimes', 'array:'.implode(',', array_keys(PkpaComprePolicy::CHECKS))]];
+        $rules = [
+            'checks' => ['sometimes', 'array:'.implode(',', array_keys(PkpaComprePolicy::CHECKS))],
+            'intent' => ['sometimes', 'in:save-ia,submit'],
+            'ia' => ['required_if:intent,save-ia', 'boolean'],
+        ];
         foreach (array_keys(PkpaComprePolicy::CHECKS) as $check) {
             $rules['checks.'.$check] = ['sometimes', 'accepted'];
         }
         $data = $request->validate($rules);
+        if (PkpaComprePolicy::usesPortfolioOnly($session)) {
+            $saveIa = ($data['intent'] ?? null) === 'save-ia';
+            $schedule->verifyEligibility($session, [], $request->user(), ! $saveIa, $saveIa ? (bool) $data['ia'] : null);
+
+            return back()->with('status', $saveIa ? 'Status IA tersimpan. Jadwal tidak berubah.' : 'Sidang diajukan. Jadwal sudah tampil.');
+        }
         $verified = $schedule->verifyEligibility($session, $data['checks'] ?? [], $request->user());
 
         return back()->with('status', $verified ? 'Semua syarat terverifikasi. Jadwal dan akses penilaian tampil.' : 'Hasil pemeriksaan tersimpan. Jadwal masih draf.');
     }
 
-    public function show(PkpaCompreSession $session)
+    public function submitReady(Request $request, PkpaCompreScheduleService $schedule)
     {
-        $session->load('externalScore.examinerLink', 'internalScores.events');
+        $data = $request->validate([
+            'sessions' => ['required', 'array', 'list', 'max:40'],
+            'sessions.*' => ['required', 'integer', 'distinct'],
+        ]);
+        $sessions = $schedule->portfolioOnlySessions()->whereKey($data['sessions'])->get();
+        $submitted = $schedule->submitReadyPortfolios($sessions, $request->user());
+        $notSubmitted = count($data['sessions']) - $submitted;
 
-        $runs = PkpaRotationRun::query()->forCompreDocuments()->where('pkpa_enrollment_id', $session->pkpa_enrollment_id)
-            ->with('practiceDomain', 'rotationReport.currentVersion')->orderBy('id')->get()->keyBy(fn ($run) => $run->compreVenueCode());
+        return back()->with('status', $submitted.' sidang diajukan.'.($notSubmitted ? ' '.$notSubmitted.' tidak diajukan; periksa status terbaru.' : ''));
+    }
 
-        return view('management.pkpa-compre.session', ['session' => $session, 'summary' => PkpaComprePolicy::summary($session), 'runs' => $runs]);
+    public function show(PkpaCompreSession $session, PkpaComprePortfolioReadiness $readiness)
+    {
+        $session->load('enrollment.program', 'externalScore.examinerLink', 'internalScores.events');
+        $runs = $readiness->runsByEnrollment([$session->pkpa_enrollment_id])->get($session->pkpa_enrollment_id, collect());
+        $portfolioOnly = PkpaComprePolicy::usesPortfolioOnly($session);
+
+        return view('management.pkpa-compre.session', [
+            'session' => $session, 'summary' => PkpaComprePolicy::summary($session), 'runs' => $runs,
+            'portfolioOnly' => $portfolioOnly, 'uploaded' => $portfolioOnly ? $readiness->uploaded($runs) : [],
+            'blocker' => $portfolioOnly ? $readiness->blocker($session, $session->externalScore?->examinerLink) : null,
+        ]);
     }
 
     public function downloadReport(Request $request, PkpaRotationReportVersion $version, PkpaRotationReportService $reports)

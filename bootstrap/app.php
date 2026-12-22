@@ -21,6 +21,7 @@ use App\Console\Commands\PkpaHypercareStatusCommand;
 use App\Console\Commands\PkpaIntegrityAuditCommand;
 use App\Console\Commands\PkpaQueueHealthCommand;
 use App\Console\Commands\ImportPkpaCompre2026Command;
+use App\Console\Commands\SubmitPkpaCompre2026Command;
 use App\Console\Commands\PlotPkpaPuskesmas2026Command;
 use App\Console\Commands\ProductionReadinessGateCommand;
 use App\Console\Commands\ProvisionCoreBridgeUserCommand;
@@ -62,6 +63,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([
         ImportPkpaCompre2026Command::class,
+        SubmitPkpaCompre2026Command::class,
         PlotPkpaPuskesmas2026Command::class,
         PublishPkpaPuskesmas2026Command::class,
         SetupPuskesmasPortfolioRevisionCommand::class,

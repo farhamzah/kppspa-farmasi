@@ -26,7 +26,7 @@ class PkpaCompreInternalController extends Controller
             'score' => $score, 'examLabel' => 'Sidang Komprehensif Tahap '.$session->stage,
             'assessorName' => $score->assessor_name_snapshot,
             'assignmentLabel' => PkpaComprePolicy::coverage($session, $score->panel_slot),
-            'schedule' => $session->starts_at->format('d/m/Y H:i').' - '.$session->ends_at->format('H:i').' WIB / '.$session->room,
+            'schedule' => $session->starts_at->format('d/m/Y H:i').' - '.$session->ends_at->format('H:i').' WIB / '.$session->roomLabel(),
             'backUrl' => route('pkpa-compre.internal.index'), 'saveUrl' => route('pkpa-compre.internal.save', $score),
             'correctionReason' => $score->status === 'correction' ? $score->events()->where('action', 'reopened')->first()?->reason : null,
         ]);

@@ -1,0 +1,43 @@
+@extends('layouts.app')
+@section('title', 'Surat Undangan Eksternal')
+@section('page_title', 'Surat Undangan Eksternal')
+@section('content')
+<div class="space-y-4">
+    <a class="font-semibold text-cyan-800" href="{{ route('management.pkpa-compre.index', ['program_id' => $programId ?: null]) }}">Kembali ke Penguji Komprehensif</a>
+    <section class="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
+        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="text-lg font-bold">Draf Undangan Penguji</h2>
+            <span class="text-sm text-slate-600">{{ $drafts->total() }} draf tersimpan</span>
+        </div>
+        <form method="GET" class="mb-4 flex flex-wrap items-end gap-2">
+            @if($programId)<input type="hidden" name="program_id" value="{{ $programId }}">@endif
+            <label class="min-w-0 max-w-md flex-1 text-sm font-semibold">Cari penguji
+                <input type="search" name="q" value="{{ $search }}" maxlength="150" placeholder="Nama penguji" class="mt-1 block min-h-11 w-full rounded-md border-slate-300 px-3 text-sm">
+            </label>
+            <button class="min-h-11 rounded-md bg-cyan-700 px-4 text-sm font-semibold text-white">Cari</button>
+            @if($search !== '')<a class="inline-flex min-h-11 items-center rounded-md border border-slate-300 px-3 text-sm font-semibold" href="{{ route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $programId ?: null]) }}">Reset</a>@endif
+        </form>
+        <ul class="divide-y divide-slate-200 border-y border-slate-200">
+            @forelse($drafts as $draft)
+                @php($sessions = collect($draft->schedule_snapshot['sessions']))
+                <li class="flex flex-col items-start justify-between gap-3 py-3 sm:flex-row sm:items-center">
+                    <div>
+                        <p class="font-semibold">{{ $draft->recipient_name }}</p>
+                        <p class="text-sm text-slate-600">
+                            {{ $sessions->pluck('date')->unique()->map(fn ($date) => \Illuminate\Support\Carbon::parse($date)->locale('id')->translatedFormat('j M Y'))->implode(', ') }}
+                            / {{ $sessions->count() }} sesi
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">Belum disahkan</span>
+                        <a class="rounded-md border border-cyan-700 px-3 py-2 text-sm font-semibold text-cyan-800" href="{{ route('management.pkpa-compre.invitation-drafts.show', ['draft' => $draft, 'q' => $search ?: null]) }}">Pratinjau Draf</a>
+                    </div>
+                </li>
+            @empty
+                <li class="py-4 text-sm text-slate-600">{{ $search === '' ? 'Belum ada draf surat undangan eksternal.' : 'Tidak ada penguji yang cocok dengan pencarian.' }}</li>
+            @endforelse
+        </ul>
+        <div class="mt-4">{{ $drafts->links() }}</div>
+    </section>
+</div>
+@endsection

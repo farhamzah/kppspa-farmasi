@@ -18,6 +18,8 @@ use RuntimeException;
 
 class PkpaCompreRosterImportService
 {
+    private const EXPECTED_DAYS = ['2026-12-29' => 18, '2026-12-30' => 18];
+
     private function nameKey(string $value, array $aliases = []): string
     {
         $value = strtolower(Str::ascii(explode(',', $value, 2)[0]));
@@ -66,11 +68,10 @@ class PkpaCompreRosterImportService
         return $assessors;
     }
 
-    private function plan(array $document, PkpaCompreScheduleService $schedule): array
+    public function programFor(array $document): PkpaProgram
     {
         $rows = collect($document['sessions'] ?? []);
-        $expectedDays = ['2026-12-29' => 18, '2026-12-30' => 18];
-        if ($rows->countBy('date')->sortKeys()->all() !== $expectedDays
+        if ($rows->countBy('date')->sortKeys()->all() !== self::EXPECTED_DAYS
             || $rows->pluck('nim')->uniqueStrict()->count() !== 36
             || ($document['sources'] ?? []) !== ['409/D/A/2026', '410/D/A/2026']) {
             throw new RuntimeException('Daftar harus tepat 36 NIM unik dari dua undangan asli (18 per tanggal).');
@@ -79,6 +80,14 @@ class PkpaCompreRosterImportService
         if ($program->id !== ($document['program_id'] ?? null)) {
             throw new RuntimeException('ID program dalam daftar tidak cocok dengan PKPA-2026-G1 pada database ini.');
         }
+
+        return $program;
+    }
+
+    private function plan(array $document, PkpaCompreScheduleService $schedule): array
+    {
+        $program = $this->programFor($document);
+        $rows = collect($document['sessions']);
         $aliases = $document['name_aliases'] ?? [];
         if (! is_array($aliases) || collect($aliases)->contains(fn ($value, $key) => ! is_string($key) || ! is_string($value)
             || ! preg_match('/^[a-z0-9]+$/', $key) || ! preg_match('/^[a-z0-9]+$/', $value))) {
@@ -195,7 +204,7 @@ class PkpaCompreRosterImportService
             }
         }
         $links = PkpaCompreExaminerLink::where('pkpa_program_id', $program->id)->whereNull('revoked_at')
-            ->where('expires_at', '>', now())->whereIn('exam_date', array_keys($expectedDays))->with('scores')->get();
+            ->where('expires_at', '>', now())->whereIn('exam_date', array_keys(self::EXPECTED_DAYS))->with('scores')->get();
         $groups = $plan->reject(fn ($item) => $item['old'])->groupBy(fn ($item) => $item['row']['date'].'|'.$item['external']);
         $groupLinks = [];
         foreach ($groups as $groupKey => $group) {

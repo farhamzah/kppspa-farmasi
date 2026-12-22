@@ -5,7 +5,7 @@
 - Rencana sidang 29-30 Desember 2026. Satu sesi 90 menit di Gedung B; waktu mulai, pembagian mahasiswa, dan kode ruang diinput koordinator. Kode ruang memungkinkan sesi paralel. Ruang tanpa kode dianggap memakai lokasi umum dan tidak dapat tumpang tindih dengan ruang berkode.
 - Sesuai konfirmasi lanjutan, satu penguji eksternal dan dua penguji internal masing-masing dapat menguji Apotek, PBF, dan Puskesmas. Ketua sidang adalah pembimbing dalam yang tercatat pada penempatan aktif mahasiswa, bukan salah satu dari tiga penguji.
 - Penguji eksternal tidak punya akun atau OTP; penguji internal dan ketua memakai akun SAFA yang sudah memiliki peran sesuai. Pembimbing dan ketiga penguji mengisi rubrik yang sama secara terpisah.
-- Koordinator memeriksa dua syarat: IA (Implementation Arrangement) dan laporan portofolio per wahana untuk Apotek, PBF, dan Puskesmas. IA diperiksa manual dan tidak diunggah di MY PKPA. Menu Sidang menampilkan laporan portofolio per wahana, termasuk laporan yang sudah diunggah.
+- Koordinator memeriksa IA (Implementation Arrangement) dan laporan portofolio per wahana untuk Apotek, PBF, dan Puskesmas. Khusus Tahap I program PKPA-2026-G1, status IA dicatat terpisah dan tidak menghambat pengajuan. MY PKPA mengecek tiga berkas versi aktif di menu **Sidang > Laporan Portofolio per Wahana**. IA tidak diunggah ke MY PKPA.
 
 ## Rekap nilai
 
@@ -17,9 +17,10 @@
 ## Pemakaian
 
 1. Koordinator membuat penugasan dan tautan penguji eksternal dari menu **Penguji Komprehensif**, lalu membuka **Jadwal & Rekap Komprehensif**. Bagikan tautan secara pribadi setelah penugasan waktunya lengkap.
-2. Pilih mahasiswa/penguji eksternal, dua penguji internal, pembimbing, waktu mulai, dan kode ruang jika ada. Simpan jadwal sebagai draf. Isi checklist pada detail sesi; draf tidak tampil ke mahasiswa dan penguji sampai semua syarat terverifikasi. Lihat [panduan koordinator](../manuals/PANDUAN_VERIFIKASI_SYARAT_SIDANG_KOMPREHENSIF.md).
+2. Pilih mahasiswa/penguji eksternal, dua penguji internal, pembimbing, waktu mulai, dan kode ruang jika ada. Simpan jadwal sebagai draf. Untuk Tahap I PKPA-2026-G1, **Ajukan Sidang** pada detail atau ajukan semua yang siap pada halaman daftar; peserta yang belum lengkap tetap draf. Program lain tetap memakai checklist seperti sebelumnya. Pengajuan membuat jadwal dan penilaian tampil tanpa mengirim undangan.
 3. Dosen masuk ke **Penilaian Komprehensif**; penguji eksternal memakai tautan pribadi. Masing-masing hanya membuka penilaiannya sendiri. Koordinator melihat rekap, dapat membuka koreksi, dan melihat riwayat.
 4. **Pratinjau Undangan** memakai susunan surat TA sebagai acuan. Dokumen masih draf: nomor, kop resmi, penandatangan, dan QR tidak diterbitkan atau dikirim otomatis. Jadwal terverifikasi tampil kepada mahasiswa, tetapi nilai tidak dirilis. Belum ada penjadwalan ulang atau pembatalan.
+5. Di **Jadwal & Rekap**, gunakan **Pratinjau Laporan**, **Cetak A4**, **Unduh PDF**, atau **Unduh Excel**. Semua keluaran memakai filter jadwal yang aktif, mencakup seluruh hasil (bukan hanya halaman yang terbuka), dan menampilkan ruang, tim sidang, serta status verifikasi. Laporan tidak memuat nilai atau tautan penguji.
 
 ## Pemasangan
 
@@ -34,3 +35,17 @@ php artisan pkpa:import-compre-2026 /path/privat/jadwal.json --actor=email-koord
 ```
 
 Preview mencocokkan kedua undangan (36 sesi) dengan akun dan penempatan di SAFA tanpa menulis data. Tambahkan `--apply` hanya setelah preview lulus. Impor membuat jadwal draf dengan syarat belum dicentang, tidak menimpa sesi yang berbeda, dan tidak mengirim undangan atau tautan. Bila perlu membagikan tautan baru, koordinator dapat menerbitkan ulang tautan pada penugasan penguji yang sesuai.
+
+## Draf surat penguji eksternal
+
+Tambahkan `--undangan-eksternal` untuk memeriksa draf surat tanpa mengimpor jadwal. Jika sesuai, tambahkan juga `--apply`. Satu surat memuat semua slot dari kedua undangan untuk satu penguji. Draf tersimpan di **Penguji Komprehensif > Surat Undangan Eksternal** dan hanya dapat dibuka Admin/Koordinator.
+
+Draf memakai kop UBP Karawang dan Fakultas Farmasi berdasarkan dua undangan sumber. Draf tidak dikirim, tidak memakai nomor surat resmi atau tanda tangan, dan tidak memiliki QR validasi. QR undangan resmi TA-Farmasi bukan fitur pengesahan undangan eksternal MY PKPA.
+
+## Pengajuan massal Tahap I PKPA-2026-G1
+
+```bash
+php artisan pkpa:ajukan-kompre-2026 --actor=email-koordinator
+```
+
+Perintah ini menampilkan jumlah draf siap, laporan belum lengkap, dan draf dengan kendala jadwal (misalnya tautan penguji sudah kedaluwarsa). Tambahkan `--apply` untuk mengajukan yang siap. Perintah mengecek ulang tiga laporan, peserta, dan tautan saat mengajukan. Jadwal yang sudah tampil tidak diubah.
