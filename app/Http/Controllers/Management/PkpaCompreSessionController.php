@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Management;
 use App\Http\Controllers\Controller;
 use App\Models\PkpaCompreExternalScore;
 use App\Models\PkpaCompreSession;
+use App\Models\PkpaRotationReportVersion;
 use App\Models\PkpaRotationRun;
 use App\Services\PkpaCompreScheduleService;
+use App\Services\PkpaRotationReportService;
 use App\Support\PkpaComprePolicy;
 use Illuminate\Http\Request;
 
@@ -60,9 +62,14 @@ class PkpaCompreSessionController extends Controller
         $session->load('externalScore.examinerLink', 'internalScores.events');
 
         $runs = PkpaRotationRun::query()->forCompreDocuments()->where('pkpa_enrollment_id', $session->pkpa_enrollment_id)
-            ->with('practiceDomain', 'compreIa', 'rotationReport.currentVersion')->orderBy('id')->get()->keyBy(fn ($run) => $run->compreVenueCode());
+            ->with('practiceDomain', 'rotationReport.currentVersion')->orderBy('id')->get()->keyBy(fn ($run) => $run->compreVenueCode());
 
         return view('management.pkpa-compre.session', ['session' => $session, 'summary' => PkpaComprePolicy::summary($session), 'runs' => $runs]);
+    }
+
+    public function downloadReport(Request $request, PkpaRotationReportVersion $version, PkpaRotationReportService $reports)
+    {
+        return $reports->downloadVersion($version, $request->user());
     }
 
     public function invitation(PkpaCompreSession $session)

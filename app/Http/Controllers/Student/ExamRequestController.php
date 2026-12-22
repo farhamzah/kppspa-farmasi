@@ -19,7 +19,7 @@ class ExamRequestController extends Controller
         $coreId = request()->user()->core_user_id;
         $compreRuns = PkpaRotationRun::query()->forStudent($coreId)->forCompreDocuments()
             ->whereHas('enrollment', fn ($q) => $q->whereIn('status', ['active', 'completed']))
-            ->with('practiceDomain', 'program', 'compreIa', 'rotationReport.currentVersion')->orderBy('id')->get()
+            ->with('practiceDomain', 'program', 'rotationReport.currentVersion')->orderBy('id')->get()
             ->groupBy('pkpa_enrollment_id');
 
         return view('student.exams.index', [

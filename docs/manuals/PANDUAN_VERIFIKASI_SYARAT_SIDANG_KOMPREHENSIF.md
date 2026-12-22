@@ -12,7 +12,7 @@ Di **Jadwal & Rekap Komprehensif**, pilih **Buka** pada baris mahasiswa. Gunakan
 
 | Yang dicentang | Bukti yang diperiksa |
 | --- | --- |
-| IA tiga wahana | Buka berkas Implementation Arrangement (IA) Apotek, PBF, dan Puskesmas dari daftar berkas pada detail sesi. |
+| IA tiga wahana | Periksa secara manual penyerahan IA Apotek, PBF, dan Puskesmas. IA tidak diunggah di MY PKPA. |
 | Laporan portofolio per wahana | Buka laporan portofolio Apotek, PBF, dan Puskesmas yang ditampilkan pada detail sesi. Cocokkan identitas mahasiswa dan wahana. |
 
 1. Centang hanya syarat yang buktinya sudah diperiksa. Biarkan yang belum lengkap kosong, lalu klik **Simpan Verifikasi**. Hasil parsial akan tersimpan.

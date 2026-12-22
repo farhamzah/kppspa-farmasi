@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PkpaRotationRun extends Model
@@ -149,11 +148,6 @@ class PkpaRotationRun extends Model
     public function rotationReport()
     {
         return $this->hasOne(PkpaRotationReport::class, 'pkpa_rotation_run_id');
-    }
-
-    public function compreIa(): HasOne
-    {
-        return $this->hasOne(PkpaCompreIaDocument::class, 'pkpa_rotation_run_id')->latestOfMany();
     }
 
     public function scopeForCompreDocuments(Builder $query): Builder

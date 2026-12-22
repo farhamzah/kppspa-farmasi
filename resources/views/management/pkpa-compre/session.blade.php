@@ -26,13 +26,8 @@
             <ul class="mt-3 divide-y divide-slate-200 text-sm">
                 @foreach(\App\Support\PkpaComprePolicy::DOMAINS as $code => $venue)
                     @php($run = $runs->get($code))
-                    <li class="grid gap-1 py-2 sm:grid-cols-3">
+                    <li class="grid gap-1 py-2 sm:grid-cols-[10rem_1fr]">
                         <span class="font-semibold">{{ $venue }}</span>
-                        @if($ia = $run?->compreIa)
-                            <a class="break-all text-cyan-800 underline" href="{{ route('management.pkpa-compre.ia.download', $ia) }}">IA: {{ $ia->original_filename }}</a>
-                        @else
-                            <span class="text-slate-600">IA belum ada</span>
-                        @endif
                         @if($version = $run?->rotationReport?->currentVersion)
                             <a class="break-all text-cyan-800 underline" href="{{ route('management.pkpa-compre.report.download', $version) }}">Laporan portofolio: {{ $version->original_filename }}</a>
                         @else

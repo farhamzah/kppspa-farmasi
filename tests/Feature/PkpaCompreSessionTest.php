@@ -189,7 +189,7 @@ class PkpaCompreSessionTest extends TestCase
         $this->assertDatabaseCount('pkpa_compre_sessions', 2);
     }
 
-    public function test_student_uploads_private_ia_and_reuses_rotation_report_for_compre_documents(): void
+    public function test_student_uploads_only_portfolio_report_for_compre_documents(): void
     {
         Storage::fake('local');
         [$data] = $this->fixture();
@@ -204,16 +204,11 @@ class PkpaCompreSessionTest extends TestCase
         }
 
         $studentPage = route('student.pkpa-exams.index');
-        $store = route('student.pkpa-exams.ia.store', $run);
         $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
-        $this->get($studentPage)->assertOk()->assertSee('IA Puskesmas')->assertSee('Laporan Portofolio Apotek')
-            ->assertSee('Laporan Portofolio PBF')->assertSee('Siapkan Laporan Portofolio')->assertDontSee('Kesiapan Ujian');
-        $this->post($store, ['ia_file' => UploadedFile::fake()->create('contoh.txt', 1, 'text/plain')])->assertSessionHasErrors('ia_file');
-        $this->post($store, ['ia_file' => UploadedFile::fake()->create('IA-Puskesmas.pdf', 1, 'application/pdf')])
-            ->assertRedirect($studentPage.'#berkas-sidang');
-        $document = $run->compreIa()->sole();
-        Storage::disk('local')->assertExists($document->path);
-        $this->get(route('student.pkpa-exams.ia.download', $document))->assertDownload('IA-Puskesmas.pdf');
+        $this->get($studentPage)->assertOk()->assertSee('Laporan Portofolio per Wahana')->assertSee('Apotek')
+            ->assertSee('PBF')->assertSee('Puskesmas')->assertSee('Siapkan Laporan Portofolio')
+            ->assertDontSee('Unggah IA')->assertDontSee('Kesiapan Ujian');
+        $this->post($studentPage.'/ia/rotasi/'.$run->id)->assertNotFound();
         $academic = route('student.pkpa-academics.show', ['run' => $run, 'asal' => 'sidang']);
         $this->get($academic)->assertOk()->assertSee('Laporan Portofolio per Wahana')->assertSee('Buat Draf Laporan');
         $this->post(route('student.pkpa-rotation-reports.store', $run))->assertSessionHasNoErrors();
@@ -222,18 +217,18 @@ class PkpaCompreSessionTest extends TestCase
         $this->post(route('student.pkpa-rotation-reports.versions.store', $report), [
             'file' => UploadedFile::fake()->create('Laporan-Puskesmas.pdf', 1, 'application/pdf'),
         ])->assertSessionHasNoErrors();
-        $this->get($studentPage)->assertOk()->assertSee('IA-Puskesmas.pdf')->assertSee('Laporan-Puskesmas.pdf');
-        $this->get(route('student.pkpa-rotation-reports.versions.download', $report->fresh()->currentVersion))->assertDownload('Laporan-Puskesmas.pdf');
+        $version = $report->fresh()->currentVersion;
+        $this->get($studentPage)->assertOk()->assertSee('Laporan-Puskesmas.pdf')->assertDontSee('Unggah IA');
+        $this->get(route('student.pkpa-rotation-reports.versions.download', $version))->assertDownload('Laporan-Puskesmas.pdf');
 
         $this->actingAs($this->user('mahasiswa'))->withSession(['active_role' => 'mahasiswa']);
-        $this->get(route('student.pkpa-exams.ia.download', $document))->assertNotFound();
-        $this->get(route('management.pkpa-compre.ia.download', $document))->assertForbidden();
-        $this->post($store, ['ia_file' => UploadedFile::fake()->create('lain.pdf', 1, 'application/pdf')])->assertNotFound();
+        $this->get(route('management.pkpa-compre.report.download', $version))->assertForbidden();
+        $this->getJson(route('student.pkpa-rotation-reports.versions.download', $version))->assertJsonValidationErrors('authorization');
 
         $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
-        $this->get(route('management.pkpa-compre.sessions.show', $session))->assertOk()->assertSee('IA-Puskesmas.pdf')->assertSee('Laporan-Puskesmas.pdf');
-        $this->get(route('management.pkpa-compre.ia.download', $document))->assertDownload('IA-Puskesmas.pdf');
-        $this->get(route('management.pkpa-compre.report.download', $report->fresh()->currentVersion))->assertDownload('Laporan-Puskesmas.pdf');
+        $this->get(route('management.pkpa-compre.sessions.show', $session))->assertOk()
+            ->assertSee(PkpaComprePolicy::CHECKS['ia'])->assertSee('Laporan-Puskesmas.pdf')->assertDontSee('IA belum ada');
+        $this->get(route('management.pkpa-compre.report.download', $version))->assertDownload('Laporan-Puskesmas.pdf');
         $this->assertArrayNotHasKey('verified_at', $session->fresh()->eligibility_snapshot);
     }
 
