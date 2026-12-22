@@ -4,10 +4,10 @@ namespace App\Support;
 
 class SimplePdfReport
 {
-    public static function table(string $title, array $meta, array $headings, array $rows): string
+    public static function table(string $title, array $meta, array $headings, array $rows, bool $keepEmptyCells = false): string
     {
         $layout = self::layout($headings);
-        $pages = self::paginate($title, $meta, $headings, $rows, $layout);
+        $pages = self::paginate($title, $meta, $headings, $rows, $layout, $keepEmptyCells);
         $objects = [
             '<< /Type /Catalog /Pages 2 0 R >>',
             '',
@@ -65,7 +65,7 @@ class SimplePdfReport
         ];
     }
 
-    private static function paginate(string $title, array $meta, array $headings, array $rows, array $layout): array
+    private static function paginate(string $title, array $meta, array $headings, array $rows, array $layout, bool $keepEmptyCells): array
     {
         $pages = [];
         $pageRows = [];
@@ -73,7 +73,7 @@ class SimplePdfReport
         $bottom = 42;
 
         foreach ($rows as $row) {
-            $prepared = self::prepareRow($row, $headings, $layout['widths']);
+            $prepared = self::prepareRow($row, $headings, $layout['widths'], keepEmptyCells: $keepEmptyCells);
             $height = $prepared['height'];
 
             if ($pageRows !== [] && ($y - $height) < $bottom) {
@@ -95,7 +95,7 @@ class SimplePdfReport
         return $pages;
     }
 
-    private static function prepareRow(array $row, array $headings, array $widths, ?string $emptyMessage = null): array
+    private static function prepareRow(array $row, array $headings, array $widths, ?string $emptyMessage = null, bool $keepEmptyCells = false): array
     {
         if ($emptyMessage !== null) {
             return [
@@ -109,7 +109,7 @@ class SimplePdfReport
         $maxLines = 1;
 
         foreach (array_values($row) as $index => $value) {
-            $wrapped = self::wrap((string) $value, ($widths[$index] ?? 70) - 10, 7.2);
+            $wrapped = $keepEmptyCells && ($value === null || $value === '') ? [] : self::wrap((string) $value, ($widths[$index] ?? 70) - 10, 7.2);
             $cells[] = $wrapped;
             $maxLines = max($maxLines, count($wrapped));
         }

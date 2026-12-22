@@ -206,6 +206,10 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('pkpa-analytics', [PkpaAnalyticsController::class, 'index'])->name('pkpa-analytics.index');
             Route::get('pkpa-analytics/export', [PkpaAnalyticsController::class, 'export'])->middleware('throttle:pkpa-exports')->name('pkpa-analytics.export');
             Route::get('pkpa-portfolios', [PkpaPortfolioBuilderController::class, 'index'])->name('pkpa-portfolios.index');
+            Route::get('pkpa-portfolios/rekap-unggahan.xlsx', [PkpaPortfolioBuilderController::class, 'uploadReport'])->middleware('throttle:pkpa-exports')->name('pkpa-portfolios.upload-report');
+            Route::get('pkpa-portfolios/rekap-unggahan', [PkpaPortfolioBuilderController::class, 'previewUploadReport'])->name('pkpa-portfolios.upload-report.preview');
+            Route::get('pkpa-portfolios/rekap-unggahan.pdf', [PkpaPortfolioBuilderController::class, 'downloadUploadReportPdf'])->middleware('throttle:pkpa-exports')->name('pkpa-portfolios.upload-report.pdf');
+            Route::get('pkpa-portfolios/peserta/{enrollment}', [PkpaPortfolioBuilderController::class, 'student'])->name('pkpa-portfolios.student');
             Route::post('pkpa-preceptor-scores/{score}', [ManagementPkpaAssessmentController::class, 'recordPreceptorScore'])->name('pkpa-preceptor-scores.store');
             Route::post('pkpa-rotation-runs/{run}/portfolio', [PkpaPortfolioBuilderController::class, 'ensure'])->name('pkpa-rotation-runs.portfolio.ensure');
             Route::post('pkpa-portfolios/{portfolio}/reopen', [PkpaPortfolioBuilderController::class, 'reopen'])->name('pkpa-portfolios.reopen');

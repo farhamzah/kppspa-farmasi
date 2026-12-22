@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PkpaRotationPortfolio extends Model
@@ -67,6 +68,11 @@ class PkpaRotationPortfolio extends Model
     public function publications(): HasMany { return $this->hasMany(PkpaPortfolioPublication::class); }
     public function exportVersions(): HasMany { return $this->hasMany(PkpaPortfolioExportVersion::class); }
     public function signedDocuments(): HasMany { return $this->hasMany(PkpaPortfolioSignedDocument::class); }
+
+    public function latestSignedDocument(): HasOne
+    {
+        return $this->hasOne(PkpaPortfolioSignedDocument::class)->latestOfMany('version_number');
+    }
 
     public function statusLabel(): string
     {

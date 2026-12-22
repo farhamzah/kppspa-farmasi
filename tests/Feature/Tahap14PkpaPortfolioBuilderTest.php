@@ -310,6 +310,81 @@ class Tahap14PkpaPortfolioBuilderTest extends TestCase
         return UploadedFile::fake()->createWithContent('nama-file-bebas.pdf', SimplePdfReport::table('Scan fixture', [], ['Tanda tangan'], [['Fixture mahasiswa dan Preseptor']]));
     }
 
+    public function test_management_upload_matrix_counts_puskesmas_separately_and_includes_students_without_portfolios(): void
+    {
+        $run = $this->fixtureRun('PEM', 'UPLOAD-MATRIX', 'PUSKESMAS');
+        $program = $run->program;
+        $student = $run->enrollment;
+        $student->update(['student_name_snapshot' => 'Peserta Sudah', 'student_number' => '000871']);
+        PkpaEnrollment::create([
+            'pkpa_program_id' => $program->id, 'core_user_id' => $this->otherStudent->core_user_id,
+            'student_name_snapshot' => 'Peserta Belum', 'student_number' => '000872', 'status' => 'active',
+        ]);
+        $portfolio = app(PkpaPortfolioBuilderService::class)->ensureForRun($run, $this->admin);
+        $documents = app(PkpaPortfolioSignedDocumentService::class);
+        $old = $documents->store($portfolio, $this->signedPdfFixture(), $this->student);
+        $new = $documents->store($portfolio, $this->signedPdfFixture(), $this->student);
+        $filters = ['program_id' => $program->id];
+        $index = 'management.pkpa-portfolios.index';
+        $file = 'management.pkpa-portfolios.upload-report';
+
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp'])
+            ->get(route($index, $filters + ['page' => 6]))->assertOk()
+            ->assertSee('Peserta Sudah')->assertSee('Peserta Belum')->assertSee('1 dari 2')
+            ->assertSee(route('pkpa-signed-documents.show', $new))->assertDontSee(route('pkpa-signed-documents.show', $old).'"')
+            ->assertSee('Buka PDF Puskesmas')->assertDontSee('Buka PDF Pemerintahan')->assertDontSee('Mahasiswa Tahap 14');
+        $this->get(route($index, $filters + ['wahana' => 'PUSKESMAS', 'upload' => 'missing']))
+            ->assertOk()->assertSee('Peserta Belum')->assertDontSee('Peserta Sudah');
+        $this->get(route($index, $filters + ['wahana' => 'PUSKESMAS', 'upload' => 'uploaded', 'q' => '000871']))
+            ->assertOk()->assertSee('Peserta Sudah')->assertDontSee('Peserta Belum');
+        $this->get(route('management.pkpa-portfolios.student', $student))
+            ->assertOk()->assertSee('Puskesmas')->assertSee('Riwayat scan (2)')->assertSee('Unduh DOCX Sistem')
+            ->assertSee('Pratinjau PDF')->assertSee(route('pkpa-signed-documents.show', ['document' => $new, 'download' => 1]));
+        $this->get(route($index, $filters + ['view' => 'templates']))->assertOk()->assertSee('PORT-PKM-v1');
+
+        $response = $this->get(route($file, $filters))->assertDownload('rekap-unggahan-portofolio.xlsx');
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame('Puskesmas', $sheet->getCell('E3')->getValue());
+        $this->assertSame('000871', $sheet->getCell('B5')->getValue());
+        $this->assertSame('Terunggah', $sheet->getCell('E5')->getValue());
+        $this->assertNull($sheet->getCell('E4')->getValue());
+        $this->assertNull($sheet->getCell('H5')->getValue());
+
+        $byWahana = $filters + ['view' => 'wahana', 'wahana' => 'PUSKESMAS'];
+        $this->get(route($index, $byWahana))->assertOk()
+            ->assertSee('Unggahan Puskesmas')->assertSee('Sudah unggah')->assertSee('Belum unggah')
+            ->assertSee(route('pkpa-signed-documents.show', ['document' => $new, 'download' => 1]));
+
+        $preview = 'management.pkpa-portfolios.upload-report.preview';
+        $pdf = 'management.pkpa-portfolios.upload-report.pdf';
+        $this->get(route($preview, $filters + ['q' => '000871', 'print' => 1, 'page' => 6]))
+            ->assertOk()->assertSee('onload="window.print()"', false)->assertSee('Peserta Sudah')
+            ->assertDontSee('Peserta Belum')->assertSee('Pemerintahan');
+        $this->get(route($preview, $byWahana))->assertOk()
+            ->assertSee('Peserta Sudah')->assertSee('Peserta Belum')->assertSee('Puskesmas')->assertDontSee('Pemerintahan');
+        $wahanaSheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($this->get(route($file, $byWahana))
+            ->assertDownload('rekap-unggahan-portofolio.xlsx')->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame('Puskesmas', $wahanaSheet->getCell('C3')->getValue());
+        $this->assertSame('Terunggah', $wahanaSheet->getCell('C5')->getValue());
+        $this->assertSame('C', $wahanaSheet->getHighestColumn());
+        $download = $this->get(route($pdf, $byWahana + ['upload' => 'uploaded']))->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')->assertDownload('rekap-unggahan-portofolio.pdf');
+        $this->assertStringStartsWith('%PDF-', $download->getContent());
+        $download->assertSee('Peserta Sudah')->assertSee('(Terunggah)', false)
+            ->assertDontSee('Peserta Belum')->assertDontSee('Pemerintahan');
+        $this->get(route($pdf, $filters))->assertOk()->assertSee('Pemerintahan')->assertSee('Peserta Belum');
+
+        Storage::disk('local')->delete($new->path);
+        $this->get(route($index, $filters + ['wahana' => 'PUSKESMAS', 'upload' => 'missing']))
+            ->assertOk()->assertSee('Peserta Belum')->assertSee('Peserta Sudah')->assertDontSee('Buka PDF Puskesmas');
+        $this->actingAs($this->otherStudent)->withSession(['active_role' => 'mahasiswa'])
+            ->get(route($file, $filters))->assertForbidden();
+        $this->get(route($index, $filters))->assertForbidden();
+        $this->get(route($preview, $filters))->assertForbidden();
+        $this->get(route($pdf, $filters))->assertForbidden();
+        $this->get(route('management.pkpa-portfolios.student', $student))->assertForbidden();
+    }
+
     public function test_incomplete_portfolio_cannot_be_verified_and_coordinator_can_reopen_it(): void
     {
         $service = app(PkpaPortfolioBuilderService::class);
