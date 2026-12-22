@@ -68,13 +68,11 @@ class PkpaCompreScheduleService
 
             $session = PkpaCompreSession::create([
                 'pkpa_enrollment_id' => $enrollment->id, 'external_score_id' => $external->id,
-                'stage' => 'I', 'external_domain' => $data['external_domain'], 'starts_at' => $start,
+                'stage' => 'I', 'external_domain' => PkpaComprePolicy::ALL_DOMAINS, 'starts_at' => $start,
                 'ends_at' => $end, 'room' => $room, 'created_by' => $actor->id,
-                'eligibility_snapshot' => ['checks' => array_fill_keys(array_keys(PkpaComprePolicy::CHECKS), true), 'verified_by' => $actor->id, 'verified_at' => now()->toIso8601String()],
+                'eligibility_snapshot' => ['checks' => array_fill_keys(array_keys(PkpaComprePolicy::CHECKS), false)],
             ]);
-            $slots = array_values(array_diff(array_keys(PkpaComprePolicy::DOMAINS), [$session->external_domain]));
-            $slots[] = 'chair';
-            foreach ($slots as $index => $slot) {
+            foreach (['internal_1', 'internal_2', 'chair'] as $index => $slot) {
                 $assessor = $assessors[$ids[$index]];
                 $session->internalScores()->create([
                     'pkpa_enrollment_id' => $enrollment->id, 'panel_slot' => $slot,
@@ -85,6 +83,33 @@ class PkpaCompreScheduleService
             }
 
             return $session;
+        }, 3);
+    }
+
+    public function verifyEligibility(PkpaCompreSession $session, array $confirmed, User $actor): bool
+    {
+        return DB::transaction(function () use ($session, $confirmed, $actor) {
+            $link = PkpaCompreExaminerLink::query()->lockForUpdate()->findOrFail($session->externalScore->examiner_link_id);
+            $session = PkpaCompreSession::query()->lockForUpdate()->findOrFail($session->id);
+            $before = $session->eligibility_snapshot;
+            if (isset($before['verified_at'])) {
+                return true;
+            }
+
+            $checks = collect(PkpaComprePolicy::CHECKS)
+                ->map(fn ($label, $key) => in_array($confirmed[$key] ?? null, ['yes', 'on', 1, '1', true, 'true'], true))->all();
+            $after = ['checks' => $checks, 'updated_by' => $actor->id, 'updated_at' => now()->toIso8601String()];
+            if (! in_array(false, $checks, true) && $session->ends_at->isFuture() && $link->isAvailable()
+                && $link->expires_at->gt($session->ends_at)
+                && $session->enrollment()->whereNull('deleted_at')->whereIn('status', ['active', 'completed'])->exists()) {
+                $after['verified_by'] = $actor->id;
+                $after['verified_at'] = now()->toIso8601String();
+            }
+
+            $session->update(['eligibility_snapshot' => $after]);
+            app(PkpaAuditService::class)->record($actor, 'compre_eligibility_updated', $session, $before, $after);
+
+            return isset($after['verified_at']);
         }, 3);
     }
 }

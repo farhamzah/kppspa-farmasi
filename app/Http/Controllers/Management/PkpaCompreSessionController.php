@@ -5,10 +5,10 @@ namespace App\Http\Controllers\Management;
 use App\Http\Controllers\Controller;
 use App\Models\PkpaCompreExternalScore;
 use App\Models\PkpaCompreSession;
+use App\Models\PkpaRotationRun;
 use App\Services\PkpaCompreScheduleService;
 use App\Support\PkpaComprePolicy;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class PkpaCompreSessionController extends Controller
 {
@@ -32,26 +32,37 @@ class PkpaCompreSessionController extends Controller
     {
         $rules = [
             'external_score_id' => ['required', 'integer', 'min:1'],
-            'external_domain' => ['required', Rule::in(array_keys(PkpaComprePolicy::DOMAINS))],
             'starts_at' => ['required', 'date_format:Y-m-d\TH:i'],
             'room_number' => ['nullable', 'alpha_dash:ascii', 'max:20'],
             'internal_one' => ['required', 'integer', 'different:internal_two,chair'],
             'internal_two' => ['required', 'integer', 'different:chair'],
             'chair' => ['required', 'integer'],
         ];
-        foreach (array_keys(PkpaComprePolicy::CHECKS) as $check) {
-            $rules['checks.'.$check] = ['accepted'];
-        }
         $session = $schedule->schedule($request->validate($rules), $request->user());
 
-        return redirect()->route('management.pkpa-compre.sessions.show', $session)->with('status', 'Jadwal dan panel sidang tersimpan.');
+        return redirect()->route('management.pkpa-compre.sessions.show', $session)->with('status', 'Jadwal draf dan panel tersimpan.');
+    }
+
+    public function verifyEligibility(Request $request, PkpaCompreSession $session, PkpaCompreScheduleService $schedule)
+    {
+        $rules = ['checks' => ['sometimes', 'array:'.implode(',', array_keys(PkpaComprePolicy::CHECKS))]];
+        foreach (array_keys(PkpaComprePolicy::CHECKS) as $check) {
+            $rules['checks.'.$check] = ['sometimes', 'accepted'];
+        }
+        $data = $request->validate($rules);
+        $verified = $schedule->verifyEligibility($session, $data['checks'] ?? [], $request->user());
+
+        return back()->with('status', $verified ? 'Semua syarat terverifikasi. Jadwal dan akses penilaian tampil.' : 'Hasil pemeriksaan tersimpan. Jadwal masih draf.');
     }
 
     public function show(PkpaCompreSession $session)
     {
         $session->load('externalScore.examinerLink', 'internalScores.events');
 
-        return view('management.pkpa-compre.session', ['session' => $session, 'summary' => PkpaComprePolicy::summary($session)]);
+        $runs = PkpaRotationRun::query()->forCompreDocuments()->where('pkpa_enrollment_id', $session->pkpa_enrollment_id)
+            ->with('practiceDomain', 'compreIa', 'rotationReport.currentVersion')->orderBy('id')->get()->keyBy(fn ($run) => $run->compreVenueCode());
+
+        return view('management.pkpa-compre.session', ['session' => $session, 'summary' => PkpaComprePolicy::summary($session), 'runs' => $runs]);
     }
 
     public function invitation(PkpaCompreSession $session)

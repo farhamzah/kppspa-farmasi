@@ -12,7 +12,7 @@ class PkpaCompreInternalController extends Controller
     public function index(Request $request)
     {
         return view('internal-supervisor.pkpa-compre.index', [
-            'scores' => PkpaCompreExternalScore::whereNotNull('compre_session_id')->where('assessor_user_id', $request->user()->id)
+            'scores' => PkpaCompreExternalScore::whereHas('compreSession', fn ($q) => $q->verified())->where('assessor_user_id', $request->user()->id)
                 ->with('compreSession')->latest('id')->paginate(20),
         ]);
     }
@@ -25,7 +25,7 @@ class PkpaCompreInternalController extends Controller
         return view('internal-supervisor.pkpa-compre.score', [
             'score' => $score, 'examLabel' => 'Sidang Komprehensif Tahap '.$session->stage,
             'assessorName' => $score->assessor_name_snapshot,
-            'assignmentLabel' => PkpaComprePolicy::DOMAINS[$score->panel_slot] ?? 'Ketua Sidang / Pembimbing',
+            'assignmentLabel' => PkpaComprePolicy::coverage($session, $score->panel_slot),
             'schedule' => $session->starts_at->format('d/m/Y H:i').' - '.$session->ends_at->format('H:i').' WIB / '.$session->room,
             'backUrl' => route('pkpa-compre.internal.index'), 'saveUrl' => route('pkpa-compre.internal.save', $score),
             'correctionReason' => $score->status === 'correction' ? $score->events()->where('action', 'reopened')->first()?->reason : null,
@@ -42,7 +42,8 @@ class PkpaCompreInternalController extends Controller
 
     private function authorizeScore(Request $request, PkpaCompreExternalScore $score): void
     {
-        abort_unless($score->compre_session_id && (int) $score->assessor_user_id === (int) $request->user()->id, 404);
+        abort_unless((int) $score->assessor_user_id === (int) $request->user()->id
+            && $score->compreSession()->verified()->exists(), 404);
         abort_if($score->panel_slot === 'chair' && $request->session()->get('active_role') !== 'pembimbing_dalam', 403);
     }
 }

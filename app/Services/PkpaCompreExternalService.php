@@ -56,7 +56,7 @@ class PkpaCompreExternalService
             // Lock the capability before the score so revocation and rotation also serialize with saves.
             $link = PkpaCompreExaminerLink::whereKey($link->id)->lockForUpdate()->firstOrFail();
             abort_unless($link->isAvailable() && hash_equals($link->token_hash, $expectedHash), 410, 'Tautan penilaian tidak tersedia. Hubungi koordinator.');
-            $score = $link->scores()->whereKey($scoreId)->lockForUpdate()->firstOrFail();
+            $score = $link->scores()->whereHas('linkedSession', fn ($q) => $q->verified())->whereKey($scoreId)->lockForUpdate()->firstOrFail();
 
             return $this->saveScore($score, $link, $data);
         });
@@ -66,6 +66,7 @@ class PkpaCompreExternalService
     {
         return DB::transaction(function () use ($score, $data, $actor) {
             $score = PkpaCompreExternalScore::whereKey($score->id)->whereNotNull('compre_session_id')
+                ->whereHas('compreSession', fn ($q) => $q->verified())
                 ->where('assessor_user_id', $actor->id)->lockForUpdate()->firstOrFail();
 
             return $this->saveScore($score, null, $data, $actor);

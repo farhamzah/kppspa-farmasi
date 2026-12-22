@@ -22,20 +22,22 @@ class PkpaCompreExternalController extends Controller
     {
         $link = $this->link($request);
 
-        return view('external.pkpa-compre.index', ['link' => $link->load('scores.linkedSession')]);
+        return view('external.pkpa-compre.index', ['link' => $link->load([
+            'scores' => fn ($q) => $q->whereHas('linkedSession', fn ($q) => $q->verified())->with('linkedSession'),
+        ])]);
     }
 
     public function show(Request $request, int $score)
     {
         $link = $this->link($request);
 
-        $score = $link->scores()->with('linkedSession')->findOrFail($score);
+        $score = $link->scores()->whereHas('linkedSession', fn ($q) => $q->verified())->with('linkedSession')->findOrFail($score);
         $session = $score->linkedSession;
 
         return view('external.pkpa-compre.score', ['link' => $link, 'score' => $score,
             'examLabel' => $link->exam_label, 'assessorName' => $link->examiner_name,
-            'assignmentLabel' => $session ? PkpaComprePolicy::DOMAINS[$session->external_domain] : null,
-            'schedule' => $session ? $session->starts_at->format('d/m/Y H:i').' - '.$session->ends_at->format('H:i').' WIB / '.$session->room : $link->exam_date->format('d/m/Y'),
+            'assignmentLabel' => PkpaComprePolicy::coverage($session, $session->external_domain),
+            'schedule' => $session->starts_at->format('d/m/Y H:i').' - '.$session->ends_at->format('H:i').' WIB / '.$session->room,
             'backUrl' => route('pkpa-compre.external.index'), 'saveUrl' => route('pkpa-compre.external.save', $score),
             'correctionReason' => $score->status === 'correction' ? $score->events()->where('action', 'reopened')->first()?->reason : null]);
     }

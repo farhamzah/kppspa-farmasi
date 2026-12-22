@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,5 +29,10 @@ class PkpaCompreSession extends Model
     public function enrollment(): BelongsTo
     {
         return $this->belongsTo(PkpaEnrollment::class, 'pkpa_enrollment_id')->withTrashed();
+    }
+
+    public function scopeVerified(Builder $query): Builder
+    {
+        return $query->whereNotNull('eligibility_snapshot->verified_at');
     }
 }

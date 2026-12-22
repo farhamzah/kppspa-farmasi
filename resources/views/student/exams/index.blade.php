@@ -9,9 +9,28 @@
         <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{{ $errors->first() }}</div>
     @endif
 
-    @if(! $assignment)
+    @if($compreRuns->isNotEmpty())
+        @include('student.exams.compre-documents')
+    @endif
+
+    @if($compreSessions->isNotEmpty())
+        <section class="bg-white p-4 sm:p-6">
+            <h2 class="text-lg font-bold">Jadwal Sidang Komprehensif</h2>
+            <ul class="mt-2 divide-y divide-slate-200">
+                @foreach($compreSessions as $session)
+                    <li class="py-3">
+                        <p class="font-semibold">Tahap {{ $session->stage }}</p>
+                        <p class="text-sm">{{ $session->starts_at->format('d/m/Y H:i') }} - {{ $session->ends_at->format('H:i') }} WIB</p>
+                        <p class="text-sm text-slate-600">{{ $session->room }}</p>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
+    @if(! $assignment && $compreSessions->isEmpty() && $compreRuns->isEmpty())
         <x-ui.empty-state title="Anda belum memiliki penempatan PKPA aktif." description="Pengajuan ujian tersedia setelah penempatan dan laporan akhir selesai." />
-    @else
+    @elseif($assignment && $compreRuns->isEmpty())
         @php($isReady = $examEligibility['ready'] ?? false)
         <x-ui.status-stepper :steps="[
             ['label' => 'Syarat Ujian', 'state' => $isReady ? 'done' : 'warning', 'description' => $isReady ? 'Lengkap' : 'Belum lengkap'],

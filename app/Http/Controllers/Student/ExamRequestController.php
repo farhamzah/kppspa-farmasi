@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Student;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\SubmitExamRequestRequest;
 use App\Models\KpAssignment;
+use App\Models\PkpaCompreSession;
+use App\Models\PkpaRotationRun;
 use App\Services\KpExamService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -14,8 +16,18 @@ class ExamRequestController extends Controller
     public function index(): View
     {
         $assignment = $this->activeAssignment();
+        $coreId = request()->user()->core_user_id;
+        $compreRuns = PkpaRotationRun::query()->forStudent($coreId)->forCompreDocuments()
+            ->whereHas('enrollment', fn ($q) => $q->whereIn('status', ['active', 'completed']))
+            ->with('practiceDomain', 'program', 'compreIa', 'rotationReport.currentVersion')->orderBy('id')->get()
+            ->groupBy('pkpa_enrollment_id');
 
         return view('student.exams.index', [
+            'compreRuns' => $compreRuns,
+            'compreSessions' => filled($coreId) ? PkpaCompreSession::query()->verified()
+                ->whereHas('enrollment', fn ($q) => $q->where('core_user_id', $coreId)
+                    ->whereNull('deleted_at')->whereIn('status', ['active', 'completed']))
+                ->orderBy('starts_at')->get() : collect(),
             'assignment' => $assignment?->load(['place', 'internalSupervisor.user', 'finalReport', 'examRequest.exam.examiner.user', 'examRequest.exam.examiners.user', 'examRequest.exam.supervisor.user']),
             'examRequest' => $assignment?->examRequest,
             'exam' => $assignment?->exam,

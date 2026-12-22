@@ -163,8 +163,11 @@ Route::middleware(['auth', 'active'])->group(function () {
                 Route::get('/', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'index'])->name('index');
                 Route::post('/', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'store'])->name('store');
                 Route::get('{session}', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'show'])->name('show');
+                Route::post('{session}/verifikasi-syarat', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'verifyEligibility'])->name('verify-eligibility');
                 Route::get('{session}/undangan', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'invitation'])->name('invitation');
             });
+            Route::get('pkpa-kompre-ia/{document}', [\App\Http\Controllers\PkpaCompreIaController::class, 'managementDownload'])->middleware('throttle:pkpa-downloads')->name('pkpa-compre.ia.download');
+            Route::get('pkpa-kompre-laporan/{version}', [\App\Http\Controllers\PkpaCompreIaController::class, 'reportDownload'])->middleware('throttle:pkpa-downloads')->name('pkpa-compre.report.download');
             Route::get('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'index'])->name('pkpa-compre.index');
             Route::post('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'store'])->name('pkpa-compre.store');
             Route::get('pkpa-kompre-penguji/{link}', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'show'])->name('pkpa-compre.show');
@@ -539,6 +542,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('laporan-pkpa/submit', [FinalReportController::class, 'submit'])->name('pkpa-final-report.submit');
             Route::get('laporan-pkpa/files/{file}/download', [FinalReportController::class, 'download'])->name('pkpa-final-report.files.download');
             Route::get('ujian-pkpa', [StudentExamRequestController::class, 'index'])->name('pkpa-exams.index');
+            Route::post('ujian-pkpa/ia/rotasi/{run}', [\App\Http\Controllers\PkpaCompreIaController::class, 'store'])->whereNumber('run')->name('pkpa-exams.ia.store');
+            Route::get('ujian-pkpa/ia/{document}', [\App\Http\Controllers\PkpaCompreIaController::class, 'studentDownload'])->middleware('throttle:pkpa-downloads')->name('pkpa-exams.ia.download');
             Route::post('ujian-pkpa/ajukan', [StudentExamRequestController::class, 'submit'])->name('pkpa-exams.submit');
             Route::post('ujian-pkpa/batalkan-pengajuan', [StudentExamRequestController::class, 'cancel'])->name('pkpa-exams.cancel');
             Route::get('penempatan-kp', [AssignmentController::class, 'show'])->name('assignments.show');

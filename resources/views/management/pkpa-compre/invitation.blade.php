@@ -24,9 +24,11 @@
         <dt>Waktu</dt><dd>{{ $session->starts_at->format('H:i') }} - {{ $session->ends_at->format('H:i') }} WIB</dd>
         <dt>Tempat</dt><dd>{{ $session->room }}</dd>
         @php($panel = $session->internalScores->keyBy('panel_slot'))
-        @foreach(\App\Support\PkpaComprePolicy::DOMAINS as $slot => $label)
-            <dt>Penguji {{ $label }}</dt><dd>{{ $slot === $session->external_domain ? $session->externalScore->examinerLink->examiner_name.' (Eksternal)' : $panel[$slot]->assessor_name_snapshot.' (Internal)' }}</dd>
+        @php($allDomains = $session->external_domain === \App\Support\PkpaComprePolicy::ALL_DOMAINS)
+        @foreach(\App\Support\PkpaComprePolicy::slots($session) as $slot => $label)
+            <dt>{{ $allDomains ? $label : 'Penguji '.$label }}</dt><dd>{{ $slot === $session->external_domain ? $session->externalScore->examinerLink->examiner_name : $panel[$slot]->assessor_name_snapshot }}</dd>
         @endforeach
+        @if($allDomains)<dt>Cakupan penguji</dt><dd>{{ \App\Support\PkpaComprePolicy::ALL_DOMAINS_LABEL }}</dd>@endif
         <dt>Ketua Sidang / Pembimbing</dt><dd>{{ $panel['chair']->assessor_name_snapshot }}</dd>
     </dl>
     <p>Demikian kami sampaikan. Atas perhatian Bapak/Ibu, kami ucapkan terima kasih.</p>

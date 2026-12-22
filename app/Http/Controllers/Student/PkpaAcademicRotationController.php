@@ -32,7 +32,7 @@ class PkpaAcademicRotationController extends Controller
 
     public function show(Request $request, PkpaRotationRun $run): View
     {
-        abort_unless($run->student_core_user_id === $request->user()->core_user_id, 403);
+        abort_unless($run->loadMissing('enrollment', 'currentAssignment')->belongsToStudentCoreUser($request->user()->core_user_id), 403);
 
         return view('student.pkpa-academics.show', ['run' => $run->load(['practiceDomain', 'practiceSite', 'progressSnapshots' => fn ($query) => $query->latest('snapshot_date')->limit(1), 'competencyRecords.evidences', 'competencyRecords.reviews', 'specialTasks.submissions.reviews', 'rotationReport.versions', 'guidanceSessions', 'academicReadinessReviews'])]);
     }

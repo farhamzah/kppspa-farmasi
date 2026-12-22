@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\PkpaCompreExaminerLink;
 use App\Models\PkpaCompreScoreEvent;
+use App\Models\PkpaCompreSession;
 use App\Models\PkpaEnrollment;
 use App\Models\PkpaProgram;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\PkpaCompreExternalService;
+use App\Support\PkpaComprePolicy;
 use App\Support\PkpaCompreRubric;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -37,7 +39,17 @@ class PkpaCompreExternalAssessmentTest extends TestCase
 
     private function assignment(): array
     {
-        return app(PkpaCompreExternalService::class)->issue($this->assignmentData(), $this->coordinator);
+        [$link, $token] = app(PkpaCompreExternalService::class)->issue($this->assignmentData(), $this->coordinator);
+        $start = $link->exam_date->copy()->setTime(8, 0);
+        PkpaCompreSession::create([
+            'pkpa_enrollment_id' => $this->student->id, 'external_score_id' => $link->scores()->sole()->id,
+            'stage' => 'T'.$link->id, 'external_domain' => PkpaComprePolicy::ALL_DOMAINS,
+            'starts_at' => $start, 'ends_at' => $start->copy()->addMinutes(PkpaComprePolicy::DURATION),
+            'room' => 'Ruang Sidang Gedung B', 'created_by' => $this->coordinator->id,
+            'eligibility_snapshot' => ['verified_at' => now()->toIso8601String()],
+        ]);
+
+        return [$link, $token];
     }
 
     private function assignmentData(): array
@@ -80,6 +92,16 @@ class PkpaCompreExternalAssessmentTest extends TestCase
         $this->get(route('pkpa-compre.external.index'))->assertOk()->assertSee('Mahasiswa Satu')->assertDontSee('Tidak Ditugaskan')
             ->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
         $this->get(route('pkpa-compre.external.score', $link->scores()->first()))->assertOk()->assertSee('Kirim Nilai Final');
+    }
+
+    public function test_unscheduled_students_are_not_visible_to_external_examiners(): void
+    {
+        [$link, $token] = app(PkpaCompreExternalService::class)->issue($this->assignmentData(), $this->coordinator);
+        $this->enter($token);
+        $this->get(route('pkpa-compre.external.index'))->assertOk()
+            ->assertSee('Belum ada jadwal yang terverifikasi.')->assertDontSee('Mahasiswa Satu');
+        $this->get(route('pkpa-compre.external.score', $link->scores()->sole()))->assertNotFound();
+        $this->post(route('pkpa-compre.external.save', $link->scores()->sole()), $this->payload())->assertNotFound();
     }
 
     public function test_invalid_missing_expired_and_revoked_capabilities_are_denied(): void

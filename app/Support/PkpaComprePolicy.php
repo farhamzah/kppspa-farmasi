@@ -8,22 +8,46 @@ class PkpaComprePolicy
 {
     public const DOMAINS = ['APT' => 'Apotek', 'PBF' => 'PBF', 'PKM' => 'Puskesmas'];
 
+    public const ALL_DOMAINS = 'ALL';
+
+    public const ALL_DOMAINS_LABEL = 'Apotek, PBF, dan Puskesmas';
+
     public const CHECKS = [
-        'preceptor_approval' => 'Laporan tiga wahana sudah disetujui preseptor',
-        'supervisor_approval' => 'Laporan tiga wahana sudah disetujui dosen pembimbing',
-        'tuition' => 'Pembayaran UKT 2 sudah diverifikasi',
         'ia' => 'Implementation Arrangement (IA) tiga wahana sudah diserahkan',
-        'drive' => 'Draft laporan sudah dikumpulkan di Google Drive',
-        'safa' => 'Draft laporan sudah dikumpulkan di SAFA',
+        'safa' => 'Draf laporan tiga wahana sudah dikumpulkan di MY PKPA',
     ];
 
     public const DURATION = 90;
 
+    public static function confirmedChecks(PkpaCompreSession $session): array
+    {
+        return array_filter(array_intersect_key($session->eligibility_snapshot['checks'] ?? [], self::CHECKS));
+    }
+
+    public static function slots(PkpaCompreSession $session): array
+    {
+        return $session->external_domain === self::ALL_DOMAINS
+            ? ['internal_1' => 'Penguji Internal 1', 'internal_2' => 'Penguji Internal 2', self::ALL_DOMAINS => 'Penguji Eksternal']
+            : self::DOMAINS;
+    }
+
+    public static function coverage(PkpaCompreSession $session, string $slot): string
+    {
+        if ($slot === 'chair') {
+            return 'Ketua Sidang / Pembimbing';
+        }
+
+        if ($session->external_domain === self::ALL_DOMAINS) {
+            return self::slots($session)[$slot].' / '.self::ALL_DOMAINS_LABEL;
+        }
+
+        return self::DOMAINS[$slot];
+    }
+
     public static function summary(PkpaCompreSession $session): ?array
     {
         $internal = $session->internalScores->keyBy('panel_slot');
-        $domains = array_keys(self::DOMAINS);
-        $panel = collect($domains)->map(fn ($code) => $code === $session->external_domain ? $session->externalScore : $internal->get($code));
+        $panel = collect(array_keys(self::slots($session)))->map(fn ($code) => $code === $session->external_domain ? $session->externalScore : $internal->get($code));
         $chair = $internal->get('chair');
         if ($panel->push($chair)->contains(fn ($score) => $score?->status !== 'submitted' || $score->total === null)) {
             return null;

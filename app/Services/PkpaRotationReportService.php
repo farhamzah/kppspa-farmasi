@@ -139,7 +139,9 @@ class PkpaRotationReportService
     {
         $report = $version->report()->with('rotationRun.supervisorHistories')->firstOrFail();
         $run = $report->rotationRun;
-        if (! $this->isCoordinator($actor) && (! $actor || ($run->student_core_user_id !== $actor->core_user_id && ! $run->supervisorHistories->contains(fn ($s) => $s->core_user_id === $actor->core_user_id && $s->status === 'active')))) {
+        if (! $this->isCoordinator($actor)
+            && (! filled($actor?->core_user_id) || (! $run->loadMissing('enrollment', 'currentAssignment')->belongsToStudentCoreUser($actor->core_user_id)
+                && ! $run->supervisorHistories->contains(fn ($s) => (string) $s->core_user_id === (string) $actor->core_user_id && $s->status === 'active')))) {
             throw ValidationException::withMessages(['authorization' => 'Akses file laporan rotasi tidak valid.']);
         }
         $this->audit->record($actor, 'pkpa_rotation_report_file_downloaded', $version);

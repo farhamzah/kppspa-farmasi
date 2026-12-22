@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PkpaRotationRun extends Model
@@ -148,6 +149,29 @@ class PkpaRotationRun extends Model
     public function rotationReport()
     {
         return $this->hasOne(PkpaRotationReport::class, 'pkpa_rotation_run_id');
+    }
+
+    public function compreIa(): HasOne
+    {
+        return $this->hasOne(PkpaCompreIaDocument::class, 'pkpa_rotation_run_id')->latestOfMany();
+    }
+
+    public function scopeForCompreDocuments(Builder $query): Builder
+    {
+        return $query->whereNull('cancelled_at')->whereNotIn('status', ['cancelled', 'superseded'])
+            ->where(function (Builder $q) {
+                $q->whereHas('practiceDomain', fn ($q) => $q->whereIn('code', ['APT', 'PBF', 'PKM', 'PUSKESMAS']))
+                    ->orWhereHas('practiceDomainOption', fn ($q) => $q->where('code', 'PUSKESMAS'));
+            });
+    }
+
+    public function compreVenueCode(): string
+    {
+        return match ($this->practiceDomain?->code) {
+            'APT' => 'APT',
+            'PBF' => 'PBF',
+            default => 'PKM',
+        };
     }
 
     public function guidanceSessions(): HasMany
