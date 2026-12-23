@@ -1,7 +1,8 @@
 @extends('layouts.app')
 @section('title','Jadwal Ujian - '.config('app.name'))
-@section('page_title', $exam ? 'Edit Jadwal Ujian' : 'Jadwalkan Ujian')
+@section('page_title', $exam ? 'Edit Jadwal Ujian Alur Lama' : 'Jadwalkan Ujian Alur Lama')
 @section('content')
+<div class="mb-4"><x-pkpa.legacy-evaluation-nav /></div>
 <x-ui.card>
     <div class="mb-5"><h2 class="text-xl font-bold text-slate-950">{{ $examRequest->assignment->student->user->name }}</h2><p class="text-sm text-slate-500">{{ $examRequest->assignment->place->name }} | Pembimbing: {{ $examRequest->assignment->internalSupervisor ? lecturer_display_name($examRequest->assignment->internalSupervisor) : '-' }}</p></div>
     <form method="POST" action="{{ $exam ? route('management.exams.update',$exam) : route('management.exam-requests.schedule.store',$examRequest) }}" class="grid gap-4 md:grid-cols-2">

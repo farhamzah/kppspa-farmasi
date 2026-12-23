@@ -8,6 +8,8 @@ use App\Models\PkpaAssessmentRubric;
 use App\Models\PkpaAssessmentRubricCriterion;
 use App\Models\PkpaAssessmentScheme;
 use App\Models\PkpaGradeRelease;
+use App\Models\PkpaPracticeDomain;
+use App\Models\PkpaProgram;
 use App\Models\PkpaProgramDomain;
 use App\Models\PkpaRotationAssessment;
 use App\Models\PkpaRotationComponentScore;
@@ -16,8 +18,10 @@ use App\Models\PkpaRotationRun;
 use App\Services\PkpaApotekAssessmentService;
 use App\Services\PkpaAssessmentSchemeService;
 use App\Services\PkpaAuditService;
+use App\Services\PkpaPreceptorLinkService;
 use App\Services\PkpaRotationAssessmentService;
 use App\Support\PkpaPreceptorAssessment;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,20 +36,44 @@ class PkpaAssessmentController extends Controller
         private readonly PkpaApotekAssessmentService $guideAssessments
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
+        $filters = $request->validate([
+            'tab' => ['nullable', 'in:grades,prepare,schemes'],
+            'program_id' => ['nullable', 'integer', 'min:1'],
+            'domain_id' => ['nullable', 'integer', 'min:1'],
+            'q' => ['nullable', 'string', 'max:120'],
+        ]);
+        $tab = $filters['tab'] ?? 'grades';
+        $byVenue = fn (Builder $query) => $query
+            ->when($filters['program_id'] ?? null, fn ($q, $program) => $q->where('pkpa_program_id', $program))
+            ->when($filters['domain_id'] ?? null, fn ($q, $domain) => $q->where('practice_domain_id', $domain));
+        $runFilter = fn (Builder $query) => $byVenue($query)
+            ->when(filled($filters['q'] ?? null), fn ($q) => $q->whereHas('enrollment', fn ($student) => $student->where(fn ($student) => $student
+                ->where('student_name_snapshot', 'like', '%'.trim($filters['q']).'%')
+                ->orWhere('student_number', 'like', '%'.trim($filters['q']).'%'))));
+        $assessmentQuery = PkpaRotationAssessment::whereHas('rotationRun', $runFilter);
+
         return view('management.pkpa-assessments.index', [
-            'programDomains' => PkpaProgramDomain::with(['program', 'practiceDomain', 'activeAssessmentScheme.components'])->get(),
-            'schemes' => PkpaAssessmentScheme::with('programDomain.practiceDomain', 'components')->latest()->limit(20)->get(),
-            'assessments' => PkpaRotationAssessment::with(['rotationRun.enrollment', 'rotationRun.practiceDomain', 'rotationRun.practiceSite', 'componentScores.assessor', 'gradeResult'])->latest()->paginate(15),
-            'runs' => PkpaRotationRun::with(['enrollment', 'practiceDomain', 'practiceSite', 'rotationAssessment', 'academicReadinessReviews' => fn ($q) => $q->latest('reviewed_at')->limit(1)])->latest()->limit(30)->get(),
-            'summary' => [
-                'schemes' => PkpaAssessmentScheme::count(),
-                'assessments' => PkpaRotationAssessment::count(),
-                'complete' => PkpaRotationAssessment::where('completion_status', 'complete')->count(),
-                'finalized' => PkpaRotationGradeResult::whereIn('result_status', ['finalized', 'released'])->count(),
-                'released' => PkpaRotationGradeResult::where('result_status', 'released')->count(),
-            ],
+            'tab' => $tab,
+            'filters' => $filters,
+            'programs' => PkpaProgram::latest('id')->get(['id', 'code']),
+            'domains' => PkpaPracticeDomain::orderBy('sort_order')->get(['id', 'name']),
+            'programDomains' => $tab !== 'grades' ? $byVenue(PkpaProgramDomain::with(['program', 'practiceDomain', 'activeAssessmentScheme']))->get() : collect(),
+            'schemes' => $tab === 'schemes' ? PkpaAssessmentScheme::with('programDomain.practiceDomain', 'components')
+                ->whereHas('programDomain', $byVenue)->latest('id')->paginate(15)->withQueryString() : null,
+            'assessments' => $tab === 'grades' ? (clone $assessmentQuery)
+                ->with(['scheme', 'rotationRun.enrollment', 'rotationRun.practiceDomain', 'rotationRun.practiceSite', 'componentScores.assessor', 'gradeResult'])
+                ->latest('id')->paginate(15)->withQueryString() : null,
+            'runs' => $tab === 'prepare' ? $runFilter(PkpaRotationRun::with([
+                'enrollment', 'practiceDomain', 'practiceSite', 'requirement.programDomain.activeAssessmentScheme',
+                'academicReadinessReviews' => fn ($q) => $q->latest('reviewed_at')->limit(1),
+            ]))->whereNotIn('status', ['cancelled', 'superseded'])->whereDoesntHave('rotationAssessment')->latest('id')->paginate(15)->withQueryString() : null,
+            'summary' => $tab === 'grades' ? [
+                'Formulir penilaian' => (clone $assessmentQuery)->count(),
+                'Isian lengkap' => (clone $assessmentQuery)->where('completion_status', 'complete')->count(),
+                'Dirilis ke mahasiswa' => (clone $assessmentQuery)->whereHas('gradeResult', fn ($q) => $q->where('result_status', 'released'))->count(),
+            ] : [],
         ]);
     }
 
@@ -70,39 +98,41 @@ class PkpaAssessmentController extends Controller
             ]]);
             $this->assessments->submitScore($locked->fresh(), $request->user());
         });
+        app(PkpaPreceptorLinkService::class)->closeForScore($score);
 
         return back()->with('status', 'Nilai preseptor dicatat oleh koordinator dan dikunci.');
     }
 
-    public function showScore(PkpaRotationComponentScore $score): View
+    public function showScore(Request $request, PkpaRotationComponentScore $score)
     {
         abort_unless(in_array($score->assessor?->assessor_type, ['field_supervisor', 'internal_supervisor'], true), 404);
-        $score->loadMissing(['assessment.scheme', 'assessment.rotationRun.enrollment', 'assessment.rotationRun.practiceDomain',
+        $score->loadMissing(['assessment.scheme', 'assessment.gradeResult', 'assessment.rotationRun.enrollment', 'assessment.rotationRun.practiceDomain',
             'assessment.rotationRun.practiceSite', 'assessment.rotationRun.academicReadinessReviews', 'component', 'assessor']);
         $score->assessor->setRelation('assessment', $score->assessment);
 
-        return view('management.pkpa-assessments.score', [
+        return response()->view($request->boolean('panel') ? 'management.pkpa-assessments.score-panel' : 'management.pkpa-assessments.score', [
             'score' => $score,
             'usesGuide' => PkpaPreceptorAssessment::supports($score),
             'attendanceSummary' => PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun) === 'APT'
                 && $score->assessor->assessor_type === 'field_supervisor' ? $this->guideAssessments->attendanceSummary($score) : null,
-        ]);
+        ], 200, ['Cache-Control' => 'private, no-store']);
     }
 
-    public function saveScore(Request $request, PkpaRotationComponentScore $score): RedirectResponse
+    public function saveScore(Request $request, PkpaRotationComponentScore $score)
     {
         return $this->recordScore($request, $score, false);
     }
 
-    public function submitScore(Request $request, PkpaRotationComponentScore $score): RedirectResponse
+    public function submitScore(Request $request, PkpaRotationComponentScore $score)
     {
         return $this->recordScore($request, $score, true);
     }
 
-    private function recordScore(Request $request, PkpaRotationComponentScore $score, bool $submit): RedirectResponse
+    private function recordScore(Request $request, PkpaRotationComponentScore $score, bool $submit)
     {
         abort_unless(in_array($score->assessor?->assessor_type, ['field_supervisor', 'internal_supervisor'], true), 403);
         $data = $request->validate([
+            'score_version' => ['sometimes', 'required', 'integer', 'min:0'],
             'criteria' => ['nullable', 'array'], 'criteria.*' => ['nullable', 'integer', 'between:1,5'],
             'raw_score' => ['nullable', 'numeric', 'min:0'],
             'overall_comments' => ['nullable', 'string', 'max:5000'],
@@ -116,6 +146,9 @@ class PkpaAssessmentController extends Controller
         ]);
         DB::transaction(function () use ($score, $data, $request, $submit) {
             $locked = PkpaRotationComponentScore::whereKey($score->id)->lockForUpdate()->firstOrFail();
+            if (isset($data['score_version']) && (int) $data['score_version'] !== (int) $locked->row_version) {
+                throw ValidationException::withMessages(['score' => 'Nilai sudah berubah sejak formulir dibuka. Muat ulang formulir sebelum menyimpan.']);
+            }
             $usesGuide = PkpaPreceptorAssessment::supports($locked);
             if ($usesGuide) {
                 $saved = $this->guideAssessments->save($locked, $data, $request->user());
@@ -143,9 +176,17 @@ class PkpaAssessmentController extends Controller
                 }
             }
         });
+        if ($submit && $score->assessor->assessor_type === 'field_supervisor') {
+            app(PkpaPreceptorLinkService::class)->closeForScore($score);
+        }
 
-        return redirect()->route('management.pkpa-assessments.scores.show', $score)
-            ->with('status', $submit ? 'Penilaian dicatat atas nama penilai dan dikunci.' : 'Draf penilaian disimpan.');
+        $message = $submit ? 'Penilaian dicatat atas nama penilai dan dikunci.' : 'Draf penilaian disimpan.';
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message, 'final' => $submit]);
+        }
+
+        return redirect()->route('management.pkpa-assessments.scores.show', ['score' => $score] + $request->only('program_id', 'domain_id', 'q', 'page', 'from'))
+            ->with('status', $message);
     }
 
     public function storeScheme(Request $request, PkpaProgramDomain $programDomain): RedirectResponse

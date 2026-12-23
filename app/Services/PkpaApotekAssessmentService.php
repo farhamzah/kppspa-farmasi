@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\PkpaPreceptorAssessmentLink;
 use App\Models\PkpaRotationComponentScore;
 use App\Models\User;
 use App\Support\PkpaApotekAssessment;
@@ -17,7 +18,7 @@ class PkpaApotekAssessmentService
         private readonly PkpaRotationProgressService $progress
     ) {}
 
-    public function save(PkpaRotationComponentScore $score, array $data, User $actor): PkpaRotationComponentScore
+    public function save(PkpaRotationComponentScore $score, array $data, User|PkpaPreceptorAssessmentLink $actor): PkpaRotationComponentScore
     {
         return DB::transaction(function () use ($score, $data, $actor) {
             $locked = PkpaRotationComponentScore::whereKey($score->id)->lockForUpdate()->firstOrFail();
@@ -26,7 +27,7 @@ class PkpaApotekAssessmentService
         });
     }
 
-    private function saveRubric(PkpaRotationComponentScore $score, array $data, User $actor): PkpaRotationComponentScore
+    private function saveRubric(PkpaRotationComponentScore $score, array $data, User|PkpaPreceptorAssessmentLink $actor): PkpaRotationComponentScore
     {
         $score->loadMissing(['assessment.rotationRun.practiceDomain', 'assessment.rotationRun.requirement', 'component', 'assessor']);
         $this->ensureGuide($score);
@@ -82,6 +83,7 @@ class PkpaApotekAssessmentService
         );
 
         $saved->update(['source_summary' => [
+            ...($actor instanceof PkpaPreceptorAssessmentLink ? ['method' => 'preceptor_link', 'preceptor_link_id' => $actor->id] : []),
             'format' => 'guide_assessment_rubric',
             'version' => PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun) === 'APT' ? PkpaApotekAssessment::VERSION : PkpaPreceptorAssessment::VERSION,
             'rubric_key' => PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun),
@@ -111,7 +113,7 @@ class PkpaApotekAssessmentService
         return $saved->fresh();
     }
 
-    public function submit(PkpaRotationComponentScore $score, User $actor): PkpaRotationComponentScore
+    public function submit(PkpaRotationComponentScore $score, User|PkpaPreceptorAssessmentLink $actor): PkpaRotationComponentScore
     {
         $score->refresh()->loadMissing('assessor');
         $summary = $score->source_summary ?? [];

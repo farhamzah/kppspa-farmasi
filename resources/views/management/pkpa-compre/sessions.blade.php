@@ -11,10 +11,8 @@
     $readyIds = $progress->filter(fn ($item) => $item['ready'])->keys();
 @endphp
 <div class="space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <a class="text-sm font-semibold text-cyan-800" href="{{ route('management.pkpa-compre.index', $programQuery) }}">Kembali ke Penguji Komprehensif</a>
-        <a class="rounded-md border border-cyan-700 px-3 py-2 text-sm font-semibold text-cyan-800" href="{{ route('management.pkpa-compre.invitation-drafts.index', $programQuery) }}">Surat Undangan Eksternal</a>
-    </div>
+    <x-pkpa.evaluation-nav />
+    <x-pkpa.compre-nav :program-id="$programId" />
     @if($errors->any())<div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800">{{ $errors->first() }}</div>@endif
 
     <section class="rounded-lg border border-slate-200 bg-white" aria-labelledby="rekap-title">
@@ -40,9 +38,14 @@
                 </a>
             @endforeach
         </nav>
-        <form method="GET" class="grid items-end gap-3 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,0.45fr)_auto] sm:px-6">
-            @if($programId)<input type="hidden" name="program_id" value="{{ $programId }}">@endif
+        <form method="GET" class="grid items-end gap-3 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,0.75fr)_auto]">
             @if($currentStatus !== 'all')<input type="hidden" name="status" value="{{ $currentStatus }}">@endif
+            <label class="min-w-0 text-sm font-semibold">Program
+                <select name="program_id" class="si-input min-h-11">
+                    <option value="">Semua program</option>
+                    @foreach($programs as $program)<option value="{{ $program->id }}" @selected($programId === $program->id)>{{ $program->code }}</option>@endforeach
+                </select>
+            </label>
             <label class="min-w-0 text-sm font-semibold">Cari mahasiswa
                 <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="150" placeholder="Nama atau NIM" class="mt-1 block min-h-11 w-full rounded-md border-slate-300 px-3 text-sm">
             </label>
@@ -112,7 +115,7 @@
                                 @endif
                             </div>
                             <div class="min-w-0 text-xs text-slate-600">
-                                <p>{{ $final }} dari 4 nilai final</p>
+                                <p>{{ $isVerified ? $final.' dari 4 nilai final' : 'Penilaian belum dibuka' }}</p>
                                 @if($summary)<p class="font-bold text-slate-900">{{ number_format($summary['numeric'], 2, ',', '.') }} / {{ $summary['letter'] }}</p>@endif
                             </div>
                             <a class="inline-flex min-h-10 justify-self-start items-center rounded-md border border-cyan-700 px-3 text-sm font-semibold text-cyan-800 lg:justify-self-end"
@@ -122,7 +125,7 @@
                 </ul>
             </section>
         @empty
-            <p class="px-4 py-8 text-sm text-slate-600 sm:px-6">{{ $viewQuery !== $programQuery ? 'Tidak ada jadwal yang cocok dengan filter.' : 'Belum ada jadwal.' }}</p>
+            <p class="px-4 py-8 text-sm text-slate-600 sm:px-6">{{ $viewQuery !== $programQuery ? 'Tidak ada jadwal yang cocok dengan filter.' : 'Belum ada jadwal komprehensif.' }}</p>
         @endforelse
         @if($sessions->hasPages())<div class="border-t border-slate-200 p-4 sm:px-6">{{ $sessions->links() }}</div>@endif
     </section>
@@ -131,6 +134,7 @@
         <summary class="cursor-pointer font-bold">Tambah Jadwal Draf</summary>
         @if($externalScores->isEmpty())
             <p class="mt-3 text-sm text-slate-600">Tidak ada penugasan eksternal yang belum dijadwalkan.</p>
+            <a href="{{ route('management.pkpa-compre.index', $programQuery) }}#tambah-penguji" class="mt-2 inline-flex text-sm font-semibold text-cyan-800 hover:underline">Tambah Penugasan Penguji</a>
         @else
             <form method="POST" action="{{ route('management.pkpa-compre.sessions.store') }}" class="mt-4 space-y-4">
                 @csrf

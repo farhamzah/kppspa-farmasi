@@ -33,4 +33,9 @@ class PkpaRotationAssessmentAssessor extends Model
     {
         return $this->hasMany(PkpaRotationComponentScore::class, 'assessor_assignment_id');
     }
+
+    public function supervisorHistory(): BelongsTo
+    {
+        return $this->belongsTo(PkpaRotationSupervisorHistory::class, 'source_rotation_supervisor_history_id');
+    }
 }

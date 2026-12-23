@@ -3,7 +3,8 @@
 @section('page_title', 'Surat Undangan Eksternal')
 @section('content')
 <div class="space-y-4">
-    <a class="font-semibold text-cyan-800" href="{{ route('management.pkpa-compre.index', ['program_id' => $programId ?: null]) }}">Kembali ke Penguji Komprehensif</a>
+    <x-pkpa.evaluation-nav />
+    <x-pkpa.compre-nav :program-id="$programId" />
     <section class="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
         <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2 class="text-lg font-bold">Draf Undangan Penguji</h2>

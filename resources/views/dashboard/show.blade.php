@@ -72,6 +72,7 @@
         'Penilaian Pembimbing' => 'Input nilai pembimbing dalam.',
         'Penilaian Preseptor' => 'Input nilai preseptor.',
         'Penilaian PKPA' => 'Rekap dan tindak lanjut penilaian PKPA.',
+        'Nilai Wahana' => 'Nilai preseptor dan pembimbing dalam untuk tiap wahana.',
         'Penilaian Mahasiswa' => 'Isi penilaian mahasiswa sesuai rubrik resmi PKPA.',
         'Jadwal Bimbingan' => 'Jadwal mahasiswa bimbingan pada setiap wahana.',
         'Jadwal Mahasiswa' => 'Jadwal mahasiswa yang ditempatkan di tempat praktik Anda.',
@@ -202,6 +203,7 @@
         'Review Laporan Akhir' => $activeRole === 'pembimbing_lapangan' ? 'field-supervisor.pkpa-final-reports.index' : 'internal-supervisor.pkpa-final-reports.index',
         'Jadwal Ujian' => $activeRole === 'penguji' ? 'examiner.pkpa-exams.index' : ($activeRole === 'pembimbing_dalam' ? 'internal-supervisor.pkpa-exams.index' : 'management.pkpa-exams.index'),
         'Penilaian Pembimbing' => 'internal-supervisor.assessments.index',
+        'Nilai Wahana' => 'management.pkpa-assessments.index',
         'Penilaian PKPA' => match ($activeRole) {
             'pembimbing_lapangan' => 'field-supervisor.pkpa-assessments.index',
             'pembimbing_dalam' => 'internal-supervisor.pkpa-assessments.index',

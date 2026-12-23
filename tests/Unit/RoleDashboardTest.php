@@ -41,14 +41,12 @@ class RoleDashboardTest extends TestCase
             'Pelaksanaan PKPA',
             'Panduan Kompetensi',
             'Portofolio PKPA',
-            'Pengajuan Ujian',
-            'Jadwal Ujian',
-            'Penilaian PKPA',
-            'Penguji Komprehensif',
-            'Pemantauan Nilai',
+            'Nilai Wahana',
+            'Sidang Komprehensif',
             'Penyelesaian PKPA',
             'Dokumen PKPA',
             'Rekap & Laporan',
+            'Ujian & Nilai Alur Lama',
         ], $menu);
 
         $this->assertEmpty(array_intersect($menu, [

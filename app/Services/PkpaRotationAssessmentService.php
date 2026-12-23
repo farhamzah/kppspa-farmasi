@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\PkpaAssessmentModeration;
 use App\Models\PkpaGradeChangeRequest;
 use App\Models\PkpaGradeRelease;
+use App\Models\PkpaPreceptorAssessmentLink;
 use App\Models\PkpaRotationAssessment;
 use App\Models\PkpaRotationAssessmentAssessor;
 use App\Models\PkpaRotationComponentScore;
@@ -101,7 +102,7 @@ class PkpaRotationAssessmentService
         });
     }
 
-    public function saveDirectScore(PkpaRotationComponentScore $score, string $rawScore, ?string $comments, ?User $actor): PkpaRotationComponentScore
+    public function saveDirectScore(PkpaRotationComponentScore $score, string $rawScore, ?string $comments, User|PkpaPreceptorAssessmentLink|null $actor): PkpaRotationComponentScore
     {
         $score->loadMissing(['assessment.scheme', 'assessment.rotationRun.supervisorHistories', 'assessment.rotationRun.academicReadinessReviews', 'component', 'assessor']);
         $this->ensureCanScore($score, $actor);
@@ -120,15 +121,15 @@ class PkpaRotationAssessmentService
             'comments' => $comments,
             'calculated_at' => now(),
             'row_version' => $score->row_version + 1,
-            'updated_by_core_user_id' => $actor?->core_user_id,
+            'updated_by_core_user_id' => $actor instanceof User ? $actor->core_user_id : null,
         ]));
         $score->assessor?->update(['status' => 'in_progress']);
-        $this->audit->record($actor, 'pkpa_assessment_score_draft_saved', $score, null, ['component' => $score->component_code_snapshot]);
+        $this->recordScoreAudit($actor, 'pkpa_assessment_score_draft_saved', $score, ['component' => $score->component_code_snapshot]);
 
         return $score->refresh();
     }
 
-    public function submitScore(PkpaRotationComponentScore $score, ?User $actor): PkpaRotationComponentScore
+    public function submitScore(PkpaRotationComponentScore $score, User|PkpaPreceptorAssessmentLink|null $actor): PkpaRotationComponentScore
     {
         $score->loadMissing(['assessment.scheme', 'assessment.rotationRun.supervisorHistories', 'assessment.rotationRun.academicReadinessReviews', 'component', 'assessor']);
         $this->ensureCanScore($score, $actor);
@@ -142,8 +143,8 @@ class PkpaRotationAssessmentService
 
         $score->update(['status' => 'submitted', 'submitted_at' => now(), 'locked_at' => now(), 'row_version' => $score->row_version + 1]);
         $score->assessor?->update(['status' => 'submitted', 'submitted_at' => now(), 'locked_at' => now()]);
-        $assessment = $this->refreshCompletion($score->assessment()->firstOrFail(), $actor);
-        $this->audit->record($actor, 'pkpa_assessment_score_submitted', $score);
+        $assessment = $this->refreshCompletion($score->assessment()->firstOrFail(), $actor instanceof User ? $actor : null);
+        $this->recordScoreAudit($actor, 'pkpa_assessment_score_submitted', $score);
         $this->notifications->notifyAssessment($assessment, 'assessment_submitted', $score, ['student']);
         if ($assessment->completion_status === 'complete') {
             $this->notifications->notifyAssessment($assessment, 'all_assessors_submitted', $assessment, ['student', 'internal_supervisor', 'field_supervisor']);
@@ -345,8 +346,25 @@ class PkpaRotationAssessmentService
         return $request;
     }
 
-    private function ensureCanScore(PkpaRotationComponentScore $score, ?User $actor): void
+    private function recordScoreAudit(User|PkpaPreceptorAssessmentLink|null $actor, string $action, PkpaRotationComponentScore $score, array $values = []): void
     {
+        if ($actor instanceof PkpaPreceptorAssessmentLink) {
+            $values += ['preceptor_link_id' => $actor->id, 'assessor_name' => $actor->assessor_name];
+        }
+
+        $this->audit->record($actor instanceof User ? $actor : null, $action, $score, null, $values);
+    }
+
+    private function ensureCanScore(PkpaRotationComponentScore $score, User|PkpaPreceptorAssessmentLink|null $actor): void
+    {
+        if ($actor instanceof PkpaPreceptorAssessmentLink) {
+            if (! $actor->permits($score)) {
+                throw ValidationException::withMessages(['authorization' => 'Penugasan ini tidak lagi tersedia untuk preseptor.']);
+            }
+
+            return;
+        }
+
         if ($this->isCoordinator($actor) && $score->assessor?->status !== 'replaced'
             && in_array($score->assessor?->assessor_type, ['field_supervisor', 'internal_supervisor'], true)) {
             return;

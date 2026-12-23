@@ -15,7 +15,7 @@ class AddSecurityHeaders
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        if ($request->is('penguji-kompre*', 'management/pkpa-kompre*', 'penilaian-kompre*')) {
+        if ($request->is('penguji-kompre*', 'management/pkpa-kompre*', 'penilaian-kompre*', 'nilai-preseptor*', 'management/pkpa-preceptor*')) {
             $response->headers->set('Referrer-Policy', 'no-referrer');
             $response->headers->set('Cache-Control', 'no-store, private, max-age=0');
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow, noarchive');

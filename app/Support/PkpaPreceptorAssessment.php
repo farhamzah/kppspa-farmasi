@@ -9,6 +9,39 @@ class PkpaPreceptorAssessment
 {
     public const VERSION = 'PANDUAN-PKPA-2026-PRESEPTOR-v1';
 
+    public const FINAL_STATES = ['submitted', 'approved', 'locked'];
+
+    public static function recipientKey(PkpaRotationComponentScore $score): ?string
+    {
+        $assessor = $score->assessor;
+        $history = $assessor?->supervisorHistory;
+        if ($assessor?->assessor_type !== 'field_supervisor' || $assessor->status === 'replaced'
+            || $history?->supervisor_type !== 'field' || $history->status !== 'active'
+            || (int) $history->pkpa_rotation_run_id !== (int) $score->assessment?->pkpa_rotation_run_id
+            || (string) $history->core_user_id !== (string) $assessor->core_user_id) {
+            return null;
+        }
+
+        if (filled($history->core_user_id)) {
+            return 'core:'.$history->core_user_id;
+        }
+        $name = str($history->name_snapshot ?? '')->squish()->lower()->value();
+
+        return $name !== '' ? 'name:'.hash('sha256', $name) : null;
+    }
+
+    public static function readyForLink(PkpaRotationComponentScore $score): bool
+    {
+        $run = $score->assessment?->rotationRun;
+        $readiness = $run?->academicReadinessReviews->sortByDesc('reviewed_at')->first();
+
+        return $run && $run->practice_site_id && ! $run->cancelled_at
+            && ! in_array($run->status, ['cancelled', 'superseded'], true)
+            && in_array($run->enrollment?->status, ['active', 'completed'], true)
+            && $readiness?->status === 'ready_for_assessment' && (bool) $readiness->operational_complete
+            && self::recipientKey($score) !== null && self::supports($score);
+    }
+
     public static function supports(PkpaRotationComponentScore $score): bool
     {
         $score->loadMissing(['assessment.rotationRun', 'assessor']);

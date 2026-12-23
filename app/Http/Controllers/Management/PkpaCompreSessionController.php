@@ -6,6 +6,7 @@ use App\Exports\PkpaCompreScheduleExport;
 use App\Http\Controllers\Controller;
 use App\Models\PkpaCompreExternalScore;
 use App\Models\PkpaCompreSession;
+use App\Models\PkpaProgram;
 use App\Models\PkpaRotationReportVersion;
 use App\Services\PkpaComprePortfolioReadiness;
 use App\Services\PkpaCompreScheduleReport;
@@ -34,6 +35,7 @@ class PkpaCompreSessionController extends Controller
             ->whereDoesntHave('linkedSession')->with('examinerLink')->orderBy('student_name_snapshot')->get();
 
         return view('management.pkpa-compre.sessions', [
+            'programs' => PkpaProgram::orderByDesc('is_active')->latest('id')->get(['id', 'code']),
             'sessions' => $sessions, 'externalScores' => $external, 'programId' => $programId, 'filters' => $filters, 'progress' => $progress,
             'counts' => ['all' => $total, 'draft' => $total - $verified, 'verified' => $verified],
             'assessors' => $schedule->assessors()->orderBy('name')->get(),

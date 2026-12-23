@@ -107,7 +107,8 @@ class KpExamSchedulingTest extends TestCase
         $this->actingAs($this->admin)->withSession(['active_role' => 'admin'])
             ->get('/management/exam-requests')
             ->assertOk()
-            ->assertSee('Pengajuan Sidang');
+            ->assertSee('Pengajuan Ujian Alur Lama')
+            ->assertSee('Buka Jadwal Komprehensif');
 
         $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp'])
             ->get('/management/exam-requests')

@@ -1,13 +1,11 @@
 @extends('layouts.app')
-@section('title', 'Penguji Komprehensif')
+@section('title', 'Penguji Eksternal Komprehensif')
+@section('page_title', 'Penguji Eksternal Komprehensif')
 @section('content')
 <div class="space-y-6">
+    <x-pkpa.evaluation-nav />
+    <x-pkpa.compre-nav :program-id="$programId" />
     <div class="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
-        <h1 class="text-2xl font-bold text-slate-950">Penguji Eksternal Komprehensif</h1>
-        <div class="flex flex-wrap gap-2">
-            <a class="rounded-lg border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800" href="{{ route('management.pkpa-compre.sessions.index', ['program_id' => $programId]) }}">Jadwal &amp; Rekap Komprehensif</a>
-            <a class="rounded-lg border border-cyan-700 px-4 py-2 text-sm font-bold text-cyan-800" href="{{ route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $programId]) }}">Surat Undangan Eksternal</a>
-        </div>
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <label for="program-filter" class="text-sm font-semibold">Program</label>
             <select id="program-filter" name="program_id" class="max-w-full rounded-lg border border-slate-300 p-2">
@@ -15,9 +13,12 @@
             </select>
             <button class="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white">Terapkan</button>
         </form>
+        @if($students->isNotEmpty())
+            <a class="inline-flex min-h-10 items-center rounded-md bg-cyan-700 px-3 text-sm font-semibold text-white" href="#tambah-penguji" onclick="document.getElementById('tambah-penguji').open = true">Tambah Penguji</a>
+        @endif
     </div>
     @if($errors->any())<div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800">{{ $errors->first() }}</div>@endif
-    <section>
+    <section class="min-w-0 rounded-lg border border-slate-200 bg-white p-4">
         <h2 class="mb-3 text-lg font-bold">Penugasan Penguji</h2>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
@@ -31,9 +32,9 @@
         </div>
         <div class="mt-3">{{ $links->links() }}</div>
     </section>
-    <section class="border-t border-slate-200 pt-6">
-        <h2 class="mb-4 text-lg font-bold">Tambah Penguji dan Buat Tautan</h2>
-        <form method="POST" action="{{ route('management.pkpa-compre.store') }}" class="space-y-4">
+    <details id="tambah-penguji" class="scroll-mt-24 rounded-lg border border-slate-200 bg-white p-4" @if($errors->any()) open @endif>
+        <summary class="cursor-pointer font-bold">Tambah Penguji dan Buat Tautan</summary>
+        <form method="POST" action="{{ route('management.pkpa-compre.store') }}" class="mt-4 space-y-4">
             @csrf
             <input type="hidden" name="pkpa_program_id" value="{{ $programId }}">
             <div class="grid gap-4 md:grid-cols-2">
@@ -48,13 +49,13 @@
                 <input type="search" id="student-search" aria-label="Cari mahasiswa" placeholder="Cari nama atau NIM" class="mb-2 min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2">
                 <div class="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200">
                     @forelse($students as $student)
-                        <label data-student class="flex cursor-pointer items-center gap-3 p-3 text-sm"><input type="checkbox" name="enrollment_ids[]" value="{{ $student->id }}" @checked(in_array($student->id, old('enrollment_ids', []))) class="h-4 w-4 shrink-0"><span>{{ $student->student_name_snapshot }}<span class="ml-2 text-slate-500">{{ $student->student_number }}</span></span></label>
+                        <label data-student class="flex cursor-pointer items-center gap-3 p-3 text-sm [&[hidden]]:hidden"><input type="checkbox" name="enrollment_ids[]" value="{{ $student->id }}" @checked(in_array($student->id, old('enrollment_ids', []))) class="h-4 w-4 shrink-0"><span>{{ $student->student_name_snapshot }}<span class="ml-2 text-slate-500">{{ $student->student_number }}</span></span></label>
                     @empty<p class="p-3 text-sm text-slate-500">Tidak ada peserta aktif/selesai pada program ini.</p>@endforelse
                 </div>
             </fieldset>
             <button class="min-h-11 rounded-lg bg-cyan-700 px-5 py-3 font-bold text-white">Buat Tautan Penilaian</button>
         </form>
-    </section>
+    </details>
 </div>
 <script>
 document.getElementById('student-search').addEventListener('input', function () {

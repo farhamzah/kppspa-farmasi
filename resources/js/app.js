@@ -1,4 +1,5 @@
 import './bootstrap';
+import './assessment-workbench';
 
 const normalizePortfolioText = (value) => {
     const lines = value

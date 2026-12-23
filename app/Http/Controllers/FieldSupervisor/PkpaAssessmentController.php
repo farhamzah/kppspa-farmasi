@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PkpaRotationAssessmentAssessor;
 use App\Models\PkpaRotationComponentScore;
 use App\Services\PkpaApotekAssessmentService;
+use App\Services\PkpaPreceptorLinkService;
 use App\Services\PkpaRotationAssessmentService;
 use App\Support\PkpaApotekPortfolio;
 use App\Support\PkpaPreceptorAssessment;
@@ -66,11 +67,13 @@ class PkpaAssessmentController extends Controller
         abort_unless($score->assessor?->assessor_type === 'field_supervisor', 403);
         if ($this->isApotekScore($score)) {
             $this->apotekAssessments->saveAndSubmit($score, $request->validate($this->apotekRules()), $request->user());
+            app(PkpaPreceptorLinkService::class)->closeForScore($score);
 
             return back()->with('status', 'Penilaian preseptor dikirim dan dikunci.');
         }
 
         $this->assessments->submitScore($score, $request->user());
+        app(PkpaPreceptorLinkService::class)->closeForScore($score);
 
         return back()->with('status', 'Nilai dikirim dan dikunci.');
     }

@@ -36,16 +36,14 @@ class RoleDashboard
         'Portofolio PKPA',
 
         // 6. Kelola evaluasi hingga nilai akhir.
-        'Pengajuan Ujian',
-        'Jadwal Ujian',
-        'Penilaian PKPA',
-        'Penguji Komprehensif',
-        'Pemantauan Nilai',
-
-        // 7. Selesaikan program dan keluarkan laporan.
+        'Nilai Wahana',
+        'Sidang Komprehensif',
         'Penyelesaian PKPA',
+
+        // 7. Keluarkan dokumen dan laporan.
         'Dokumen PKPA',
         'Rekap & Laporan',
+        'Ujian & Nilai Alur Lama',
     ];
 
     private const MANAGEMENT_FEATURES = [
@@ -54,7 +52,7 @@ class RoleDashboard
         'Penyusunan Penempatan',
         'Pelaksanaan PKPA',
         'Portofolio PKPA',
-        'Penilaian PKPA',
+        'Nilai Wahana',
         'Rekap & Laporan',
     ];
 

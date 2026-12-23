@@ -1,29 +1,17 @@
 @extends('layouts.app')
 
 @section('title', 'Penyelesaian PKPA')
+@section('page_title', 'Penyelesaian PKPA')
 
 @section('content')
-<div class="space-y-6">
-    <div class="rounded-3xl border border-sky-100 bg-white p-6 shadow-sm">
-        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-                <p class="text-sm font-bold uppercase tracking-wide text-cyan-700">Penyelesaian Program PKPA</p>
-                <h1 class="mt-2 text-3xl font-black text-slate-950">Nilai akhir, remedial, kelengkapan persyaratan, dan kelulusan</h1>
-                <p class="mt-2 max-w-3xl text-sm text-slate-600">Hasil ini adalah hasil akademik Program PKPA dalam MY PKPA. Dokumen resmi universitas mengikuti proses administrasi terpisah.</p>
-            </div>
-            <a href="{{ route('management.pkpa-final-program.export') }}" class="rounded-2xl bg-cyan-700 px-4 py-3 text-sm font-bold text-white">Ekspor Rekap</a>
-        </div>
-    </div>
-
-    @if (session('status'))
-        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">{{ session('status') }}</div>
-    @endif
+<div class="space-y-4">
+    <x-pkpa.evaluation-nav />
 
     @if ($errors->any())
         <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">{{ $errors->first() }}</div>
     @endif
 
-    <div class="grid gap-4 md:grid-cols-6">
+    <dl class="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3 sm:px-6 xl:grid-cols-6">
         @foreach ($summary as $label => $value)
             @php
                 $summaryLabels = [
@@ -35,16 +23,18 @@
                     'remedial' => 'Remedial',
                 ];
             @endphp
-            <div class="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-                <p class="text-xs font-bold uppercase text-slate-500">{{ $summaryLabels[$label] ?? str($label)->headline() }}</p>
-                <p class="mt-2 text-2xl font-black text-slate-950">{{ $value }}</p>
+            <div class="px-2 py-1">
+                <dt class="text-xs font-semibold text-slate-600">{{ $summaryLabels[$label] }}</dt>
+                <dd class="text-lg font-bold tabular-nums text-slate-950">{{ $value }}</dd>
             </div>
         @endforeach
-    </div>
+    </dl>
 
-    <div class="grid gap-6 xl:grid-cols-2">
-        <section class="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-            <h2 class="text-xl font-black text-slate-950">Penyusun Skema Akhir</h2>
+    <details class="rounded-lg border border-slate-200 bg-white p-4 sm:px-6" @if($errors->any() && old('code')) open @endif>
+        <summary class="cursor-pointer font-semibold">Skema dan Bobot Nilai Akhir</summary>
+        <div class="grid gap-6 xl:grid-cols-2">
+        <section class="min-w-0 pt-3">
+            <h2 class="font-bold">Buat Skema Akhir</h2>
             <div class="mt-4 space-y-4">
                 @foreach ($programs as $program)
                     <div class="rounded-2xl border border-slate-100 p-4">
@@ -62,8 +52,8 @@
             </div>
         </section>
 
-        <section class="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-            <h2 class="text-xl font-black text-slate-950">Skema dan Bobot</h2>
+        <section class="min-w-0 pt-3">
+            <h2 class="font-bold">Skema Tersimpan</h2>
             <div class="mt-4 space-y-4">
                 @foreach ($schemes as $scheme)
                     <div class="rounded-2xl border border-slate-100 p-4">
@@ -102,47 +92,68 @@
                 @endforeach
             </div>
         </section>
-    </div>
+        </div>
+    </details>
 
-    <section class="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-        <h2 class="text-xl font-black text-slate-950">Pemantauan Peserta</h2>
-        <div class="mt-4 grid gap-4">
-            @foreach ($enrollments as $enrollment)
-                <article class="rounded-2xl border border-slate-100 p-4">
+    <section class="min-w-0 rounded-lg border border-slate-200 bg-white">
+        <header class="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-6">
+            <h2 class="text-lg font-bold">Kelengkapan dan Nilai Akhir Peserta</h2>
+            <a href="{{ route('management.pkpa-final-program.export') }}" class="inline-flex min-h-10 items-center rounded-md border border-slate-300 px-3 text-sm font-semibold text-cyan-800">Ekspor Semua Hasil Akhir</a>
+        </header>
+        <form method="GET" class="grid items-end gap-3 border-b border-slate-200 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto] sm:px-6">
+            <label class="min-w-0 text-sm font-semibold">Program
+                <select name="program_id" class="si-input"><option value="">Semua program</option>@foreach($programs as $program)<option value="{{ $program->id }}" @selected(($filters['program_id'] ?? null) == $program->id)>{{ $program->code }}</option>@endforeach</select>
+            </label>
+            <label class="min-w-0 text-sm font-semibold">Mahasiswa
+                <input type="search" name="q" class="si-input" value="{{ $filters['q'] ?? '' }}" maxlength="120" placeholder="Nama atau NIM">
+            </label>
+            <button class="min-h-11 rounded-md bg-cyan-700 px-4 text-sm font-bold text-white">Terapkan</button>
+        </form>
+        <div class="divide-y divide-slate-200 px-4 sm:px-6">
+            @forelse ($enrollments as $enrollment)
+                <article class="py-4">
                     <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                         <div>
-                            <p class="font-black text-slate-900">{{ $enrollment->student_name_snapshot }} - {{ $enrollment->core_user_id }}</p>
-                            <p class="text-sm text-slate-500">{{ $enrollment->program?->name }} - status {{ $enrollment->status }}</p>
+                            <p class="font-bold text-slate-900">{{ $enrollment->student_name_snapshot }}</p>
+                            <p class="text-sm text-slate-600">{{ $enrollment->student_number ?: 'NIM belum tersedia' }} · {{ $enrollment->program?->code }}</p>
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <form method="POST" action="{{ route('management.pkpa-final-calculations.store', $enrollment) }}">
                                 @csrf
                                 <button class="rounded-xl bg-cyan-700 px-3 py-2 text-xs font-bold text-white">Hitung Nilai Akhir</button>
                             </form>
-                            <form method="POST" action="{{ route('management.pkpa-remedials.store', $enrollment) }}">
-                                @csrf
-                                <input type="hidden" name="reason" value="Dibuka dari monitoring koordinator">
-                                <button class="rounded-xl bg-amber-600 px-3 py-2 text-xs font-bold text-white">Buka Remedial</button>
-                            </form>
                         </div>
                     </div>
 
-                    <div class="mt-3 grid gap-2 md:grid-cols-3 xl:grid-cols-6">
+                    <details class="mt-3">
+                    <summary class="cursor-pointer text-sm font-semibold text-cyan-800">Kelengkapan Wahana ({{ $enrollment->requirements->count() }})</summary>
+                    <div class="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
                         @foreach($enrollment->requirements as $requirement)
                             <div class="rounded-xl bg-slate-50 p-3 text-xs">
                                 <p class="font-bold text-slate-800">{{ $requirement->practiceDomain?->name }}</p>
                                 <p class="text-slate-500">{{ $requirement->status }}</p>
                                 <form method="POST" action="{{ route('management.pkpa-requirements.completion.evaluate', $requirement) }}" class="mt-2">
                                     @csrf
-                                    <button class="font-bold text-cyan-700">Cek</button>
+                                    <button class="font-bold text-cyan-700">Periksa Wahana</button>
                                 </form>
                             </div>
                         @endforeach
                     </div>
+                    </details>
+                    <details class="mt-2">
+                        <summary class="cursor-pointer text-sm font-semibold text-amber-800">Buka Remedial</summary>
+                        <form method="POST" action="{{ route('management.pkpa-remedials.store', $enrollment) }}" class="mt-2 flex flex-wrap items-end gap-2">
+                            @csrf
+                            <label class="min-w-0 flex-1 text-sm font-semibold">Alasan<input name="reason" required class="si-input"></label>
+                            <button class="min-h-11 rounded-md border border-amber-500 px-3 text-sm font-bold text-amber-900">Simpan Remedial</button>
+                        </form>
+                    </details>
                 </article>
-            @endforeach
+            @empty
+                <p class="py-4 text-sm text-slate-600">Tidak ada peserta yang cocok dengan filter.</p>
+            @endforelse
         </div>
-        <div class="mt-4">{{ $enrollments->links() }}</div>
+        @if($enrollments->hasPages())<div class="border-t border-slate-200 px-4 py-3 sm:px-6">{{ $enrollments->links() }}</div>@endif
     </section>
 </div>
 @endsection

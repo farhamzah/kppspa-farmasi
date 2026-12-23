@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('title','Detail Nilai - '.config('app.name'))
-@section('page_title','Detail Nilai')
+@section('page_title','Detail Nilai Alur Lama')
 @section('content')
 @php
     $componentWeightTotals = $assignment->period->assessmentComponents
@@ -9,6 +9,7 @@
         ->map(fn ($items) => max(0.01, (float) $items->sum('weight')));
 @endphp
 <div class="space-y-6">
+    <x-pkpa.legacy-evaluation-nav />
     <section class="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
         <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>

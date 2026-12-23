@@ -107,7 +107,7 @@ class Tahap09PkpaFinalProgramTest extends TestCase
         $this->actingAs($this->admin)->withSession(['active_role' => 'admin'])
             ->get('/management/pkpa-final-program')
             ->assertOk()
-            ->assertSee('Penyelesaian Program PKPA');
+            ->assertSee('Kelengkapan dan Nilai Akhir Peserta');
         $this->actingAs($this->admin)->withSession(['active_role' => 'admin'])
             ->get('/management/pkpa-final-program/export')
             ->assertOk()

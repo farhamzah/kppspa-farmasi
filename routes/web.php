@@ -105,6 +105,14 @@ Route::prefix('penguji-kompre')->name('pkpa-compre.external.')->middleware('thro
     Route::post('nilai/{score}', [\App\Http\Controllers\PkpaCompreExternalController::class, 'save'])->whereNumber('score')->name('save');
     Route::post('keluar', [\App\Http\Controllers\PkpaCompreExternalController::class, 'close'])->name('close');
 });
+Route::prefix('nilai-preseptor')->name('external-preceptor.')->middleware('throttle:pkpa-preceptor-external')->controller(\App\Http\Controllers\PkpaPreceptorExternalController::class)->group(function () {
+    Route::get('akses/{token}', 'open')->where('token', '[A-Za-z0-9]{64}')->name('open');
+    Route::get('/', 'index')->name('index');
+    Route::get('mahasiswa/{score}', 'show')->whereNumber('score')->name('pkpa-assessments.scores.show');
+    Route::post('mahasiswa/{score}/draf', 'save')->whereNumber('score')->name('pkpa-assessments.scores.save');
+    Route::post('mahasiswa/{score}/kirim', 'submit')->whereNumber('score')->name('pkpa-assessments.scores.submit');
+    Route::post('keluar', 'leave')->name('leave');
+});
 Route::get('/health', [HealthController::class, 'public'])->middleware('throttle:pkpa-health')->name('health.public');
 Route::get('/verifikasi/portofolio-pkpa/{portfolio}/pakta-integritas', [StudentPkpaPortfolioController::class, 'verifyIntegrity'])
     ->middleware('signed')
@@ -193,6 +201,14 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('pkpa-academics', [ManagementPkpaAcademicRotationController::class, 'index'])->name('pkpa-academics.index');
             Route::get('pkpa-academics/export', [ManagementPkpaAcademicRotationController::class, 'export'])->name('pkpa-academics.export');
             Route::get('pkpa-assessments', [ManagementPkpaAssessmentController::class, 'index'])->name('pkpa-assessments.index');
+            Route::prefix('pkpa-preceptor')->name('pkpa-preceptor.')->controller(\App\Http\Controllers\Management\PkpaPreceptorAssessmentController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('tautan', 'issue')->name('issue');
+                Route::post('tautan/{link}/cabut', 'revoke')->name('revoke');
+                Route::post('nilai/{score}/lembar-fisik', 'recordTotal')->name('record-total');
+                Route::get('nilai/{score}/bukti', 'evidence')->middleware('throttle:pkpa-downloads')->name('evidence');
+                Route::post('nilai/{score}/koreksi', 'reopen')->name('reopen');
+            });
             Route::get('pkpa-assessments/export', [ManagementPkpaAssessmentController::class, 'export'])->name('pkpa-assessments.export');
             Route::get('pkpa-assessments/scores/{score}', [ManagementPkpaAssessmentController::class, 'showScore'])->name('pkpa-assessments.scores.show');
             Route::post('pkpa-assessments/scores/{score}/save', [ManagementPkpaAssessmentController::class, 'saveScore'])->name('pkpa-assessments.scores.save');

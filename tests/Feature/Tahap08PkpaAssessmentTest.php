@@ -7,6 +7,7 @@ use App\Models\PkpaAttendanceRecord;
 use App\Models\PkpaEnrollment;
 use App\Models\PkpaPlacementPlan;
 use App\Models\PkpaPlacementPublication;
+use App\Models\PkpaPreceptorAssessmentLink;
 use App\Models\PkpaPracticeDomain;
 use App\Models\PkpaPracticeDomainOption;
 use App\Models\PkpaPracticeSite;
@@ -27,11 +28,15 @@ use App\Services\PkpaRotationOperationRuleService;
 use App\Services\PkpaRotationRunService;
 use App\Support\PkpaApotekAssessment;
 use App\Support\PkpaPreceptorAssessment;
+use App\Support\SimplePdfReport;
 use Database\Seeders\PkpaMasterSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -66,6 +71,189 @@ class Tahap08PkpaAssessmentTest extends TestCase
         $this->fieldSupervisor = $this->makeUser('field08@test.local', ['pembimbing_lapangan'], 'CORE-FIELD-08');
         $this->internalSupervisor = $this->makeUser('internal08@test.local', ['pembimbing_dalam'], 'CORE-INTERNAL-08');
         $this->otherSupervisor = $this->makeUser('other-supervisor08@test.local', ['pembimbing_lapangan'], 'CORE-OTHER-FIELD-08');
+    }
+
+    public function test_private_preceptor_roster_and_coordinator_hardcopy_share_final_scores(): void
+    {
+        $this->withoutVite();
+        Storage::fake('local');
+        $fixture = $this->runtimeFixture('PBF');
+        $fixture['site']->update(['name' => 'PBF Simulasi']);
+        $fixture['run']->supervisorHistories()->where('supervisor_type', 'field')->update(['core_user_id' => null, 'name_snapshot' => 'Preseptor Simulasi']);
+        $this->activeScheme($fixture['programDomain']);
+        $first = $this->preceptorScore($fixture['run']);
+        $second = $this->preceptorScore($this->addPreceptorStudent($fixture, 'Peserta Kedua', '8802'));
+        $outside = $this->preceptorScore($this->addPreceptorStudent($fixture, 'Peserta Di Luar Tautan', '8803', 'Preseptor Lain'));
+        $program = $fixture['program']->id;
+        $payload = ['program_id' => $program, 'score_id' => $first->id, 'score_ids' => [$first->id, $second->id]];
+
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->get(route('management.pkpa-preceptor.index', ['program_id' => $program]))->assertOk()
+            ->assertSee('Nilai Preseptor per Mahasiswa')->assertSee('Peserta Kedua')->assertSee('0/20 butir');
+        foreach ([$first, $second, $outside] as $target) {
+            $this->get(route('management.pkpa-assessments.scores.show', ['score' => $target, 'panel' => 1, 'from' => 'preceptor']))
+                ->assertOk()->assertSee('data-score-fragment', false)->assertSee('Kunci Total &amp; Lanjut', false)
+                ->assertDontSee('<!DOCTYPE html>', false);
+        }
+        $this->get(route('management.pkpa-preceptor.index', ['program_id' => $program, 'tab' => 'links']))->assertOk()
+            ->assertSee('Preseptor Simulasi')->assertSee('2 mahasiswa');
+        $this->post(route('management.pkpa-preceptor.issue'), array_replace($payload, ['score_ids' => [$first->id, $outside->id]]))
+            ->assertSessionHasErrors('score');
+        $this->assertDatabaseCount('pkpa_preceptor_assessment_links', 0);
+        $this->post(route('management.pkpa-preceptor.issue'), $payload)->assertSessionHasNoErrors();
+        $url = session('preceptor_access_url');
+        $link = PkpaPreceptorAssessmentLink::sole();
+        $this->assertCount(2, $link->scores);
+        $this->assertStringNotContainsString(basename($url), $link->toJson());
+        Auth::logout();
+
+        $home = route('external-preceptor.index');
+        $this->get($home)->assertGone();
+        $this->get($url)->assertRedirect($home)->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->get($home)->assertOk()->assertSee('Peserta Kedua')->assertDontSee('Peserta Di Luar Tautan');
+        $this->get(route('external-preceptor.pkpa-assessments.scores.show', ['score' => $outside, 'panel' => 1]))->assertNotFound();
+        $this->get(route('external-preceptor.pkpa-assessments.scores.show', $first))->assertOk()
+            ->assertSee('Rubrik Penilaian PKPA PBF')->assertDontSee('Dasar pencatatan oleh koordinator');
+        foreach ([$first, $second] as $target) {
+            $this->get(route('external-preceptor.pkpa-assessments.scores.show', ['score' => $target, 'panel' => 1]))
+                ->assertOk()->assertSee('data-score-fragment', false)->assertDontSee('<!doctype html>', false);
+        }
+        $save = route('external-preceptor.pkpa-assessments.scores.save', $first);
+        $submit = route('external-preceptor.pkpa-assessments.scores.submit', $first);
+        $version = $first->row_version;
+        $this->post($submit, ['score_version' => $version, 'criteria' => ['discipline' => 4]])->assertSessionHasErrors('assessment');
+        $this->assertNull($first->fresh()->raw_score);
+        $this->postJson($save, ['score_version' => $version, 'criteria' => ['discipline' => 4]])
+            ->assertOk()->assertJson(['message' => 'Draf tersimpan.', 'final' => false]);
+        $this->post($submit, ['score_version' => $version] + $this->guidePayload($first, 4))->assertSessionHasErrors('score');
+        $this->postJson($submit, ['score_version' => $first->fresh()->row_version] + $this->guidePayload($first, 4))
+            ->assertOk()->assertJson(['final' => true]);
+        $this->get($home)->assertOk()->assertSee('1/2 nilai selesai');
+        $this->assertSame('80.0000', $first->fresh()->raw_score);
+        $this->assertSame('preceptor_link', $first->fresh()->source_summary['method']);
+        $this->assertNull($first->fresh()->updated_by_core_user_id);
+        $this->assertTrue($link->fresh()->isOpen());
+        $this->get(route('management.pkpa-preceptor.evidence', $second))->assertRedirect(route('login'));
+
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $record = route('management.pkpa-preceptor.record-total', $second);
+        $this->post($record, ['raw_score' => 87.5, 'recording_basis' => 'Lembar fisik'])
+            ->assertSessionHasErrors('evidence');
+        $pdf = SimplePdfReport::table('Bukti simulasi', [], ['Nilai'], [[87.5]]);
+        $this->post($record, [
+            'raw_score' => 87.5, 'recording_basis' => 'Lembar fisik bertanda tangan',
+            'evidence' => UploadedFile::fake()->createWithContent('bukti.pdf', $pdf),
+        ], ['Accept' => 'application/json'])->assertOk()->assertJson(['final' => true]);
+        $this->assertSame('87.5000', $second->fresh()->raw_score);
+        $this->assertArrayNotHasKey('criteria', $second->fresh()->source_summary);
+        $this->assertNotNull($link->fresh()->closed_at);
+        $evidence = route('management.pkpa-preceptor.evidence', $second);
+        $this->get($evidence)->assertDownload('Bukti-Penilaian-Preseptor.pdf');
+        $this->post($record, [
+            'raw_score' => 10, 'recording_basis' => 'Jangan timpa',
+            'evidence' => UploadedFile::fake()->createWithContent('bukti.pdf', $pdf),
+        ])->assertSessionHasErrors('score');
+        $this->assertSame('87.5000', $second->fresh()->raw_score);
+        Auth::logout();
+        $this->get($home)->assertOk()->assertSee('Penilaian Selesai')->assertDontSee('Peserta Kedua');
+        $this->get($evidence)->assertRedirect(route('login'));
+    }
+
+    public function test_preceptor_link_replacement_and_preceptor_handover_remove_old_access(): void
+    {
+        $this->withoutVite();
+        $fixture = $this->runtimeFixture('PBF');
+        $this->activeScheme($fixture['programDomain']);
+        $score = $this->preceptorScore($fixture['run']);
+        $payload = ['program_id' => $fixture['program']->id, 'score_id' => $score->id, 'score_ids' => [$score->id]];
+        $issue = route('management.pkpa-preceptor.issue');
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $fixture['run']->academicReadinessReviews()->update(['status' => 'not_ready']);
+        $this->post($issue, $payload)->assertSessionHasErrors('score');
+        $fixture['run']->academicReadinessReviews()->update(['status' => 'ready_for_assessment']);
+        $this->post($issue, $payload)->assertSessionHasNoErrors();
+        $first = session('preceptor_access_url');
+        $this->post($issue, $payload)->assertSessionHasNoErrors();
+        $new = session('preceptor_access_url');
+        Auth::logout();
+        $this->get($first)->assertGone();
+        $this->get($new)->assertRedirect();
+        $show = route('external-preceptor.pkpa-assessments.scores.show', $score);
+        $this->get($show)->assertOk();
+        $score->assessor->supervisorHistory->update(['status' => 'ended']);
+        $this->get($show)->assertNotFound();
+        $this->assertNull($score->fresh()->raw_score);
+    }
+
+    private function preceptorScore(PkpaRotationRun $run)
+    {
+        return app(PkpaRotationAssessmentService::class)->createFromRun($run->fresh(), $this->admin)
+            ->componentScores()->whereHas('assessor', fn ($q) => $q->where('assessor_type', 'field_supervisor'))->sole();
+    }
+
+    private function addPreceptorStudent(array $fixture, string $name, string $number, ?string $preceptor = null): PkpaRotationRun
+    {
+        $enrollment = $fixture['enrollment']->replicate()->fill([
+            'student_name_snapshot' => $name, 'student_number' => $number, 'core_user_id' => 'TRAIN-'.$number,
+        ]);
+        $enrollment->save();
+        $requirement = $fixture['requirement']->replicate()->fill(['pkpa_enrollment_id' => $enrollment->id]);
+        $requirement->save();
+        $assignment = $fixture['assignment']->replicate()->fill([
+            'pkpa_enrollment_id' => $enrollment->id, 'pkpa_enrollment_requirement_id' => $requirement->id,
+            'student_core_user_id' => $enrollment->core_user_id, 'student_name_snapshot' => $name, 'student_number_snapshot' => $number,
+        ]);
+        $assignment->save();
+        $run = $fixture['run']->replicate()->fill([
+            'pkpa_enrollment_id' => $enrollment->id, 'pkpa_enrollment_requirement_id' => $requirement->id,
+            'student_core_user_id' => $enrollment->core_user_id, 'origin_published_assignment_id' => $assignment->id,
+            'current_published_assignment_id' => $assignment->id, 'current_key' => 'REQ:'.$requirement->id,
+        ]);
+        $run->save();
+        $history = $fixture['run']->supervisorHistories()->where('supervisor_type', 'field')->sole()->replicate();
+        $history->fill([
+            'pkpa_rotation_run_id' => $run->id, 'active_key' => $run->id.':field',
+            'name_snapshot' => $preceptor ?? $history->name_snapshot,
+        ])->save();
+        $fixture['run']->academicReadinessReviews()->sole()->replicate()->fill(['pkpa_rotation_run_id' => $run->id])->save();
+
+        return $run;
+    }
+
+    public function test_coordinator_evaluation_keeps_active_work_separate_from_legacy_exams(): void
+    {
+        $this->withoutVite();
+        $fixture = $this->runtimeFixture();
+        $run = $fixture['run'];
+        $run->enrollment->update(['student_name_snapshot' => 'Peserta Evaluasi', 'student_number' => '007801']);
+        $this->activeScheme($fixture['programDomain']);
+        $grades = 'management.pkpa-assessments.index';
+        $program = ['program_id' => $run->pkpa_program_id];
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
+
+        $this->get(route($grades, $program + ['tab' => 'prepare']))->assertOk()
+            ->assertSee('Rotasi Tanpa Formulir Nilai')->assertSee('Peserta Evaluasi')->assertSee('Siapkan Formulir');
+        $this->get(route($grades, $program + ['tab' => 'schemes']))->assertOk()
+            ->assertSee('Skema dan Komponen Nilai')->assertDontSee('Rotasi Tanpa Formulir Nilai');
+        $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($run, $this->admin);
+        $this->get(route($grades, $program + ['q' => '007801']))->assertOk()
+            ->assertSee('Nilai Preseptor dan Pembimbing')->assertSee('Peserta Evaluasi')
+            ->assertSee('Isi Nilai Preseptor')->assertDontSee('Buat Skema per Wahana')
+            ->assertDontSee(route('management.pkpa-rotation-assessments.finalize', $assessment));
+        $this->get(route($grades, $program + ['q' => 'Peserta Lain']))->assertOk()
+            ->assertSee('Tidak ada penilaian wahana yang cocok.')->assertDontSee('Peserta Evaluasi');
+        $this->get(route($grades, $program + ['tab' => 'prepare']))->assertOk()->assertDontSee('Peserta Evaluasi');
+
+        $this->get(route('management.pkpa-compre.sessions.index', $program))->assertOk()
+            ->assertSee('Jadwal dan Rekap')->assertSee('Penguji Eksternal')->assertSee('Undangan Eksternal');
+        $this->get(route('management.pkpa-compre.index', $program))->assertOk()->assertSee('Tambah Penguji dan Buat Tautan');
+        $this->get(route('management.pkpa-compre.invitation-drafts.index', $program))->assertOk()->assertSee('Draf Undangan Penguji');
+        $this->get(route('management.pkpa-final-program.index', $program + ['q' => '007801']))->assertOk()
+            ->assertSee('Kelengkapan dan Nilai Akhir Peserta')->assertSee('Peserta Evaluasi')->assertSee('007801');
+        foreach (['management.exam-requests.index', 'management.pkpa-exams.index', 'management.pkpa-score-monitoring.index'] as $legacyRoute) {
+            $this->get(route($legacyRoute))->assertOk()
+                ->assertSee('Data ini terpisah dari sidang komprehensif')->assertSee(route('management.pkpa-compre.sessions.index'));
+        }
     }
 
     public function test_scheme_builder_validation_activation_and_no_fake_seeded_rubric(): void
@@ -327,7 +515,7 @@ class Tahap08PkpaAssessmentTest extends TestCase
         $this->actingAs($this->admin)->withSession(['active_role' => 'admin'])
             ->get('/management/pkpa-assessments')
             ->assertOk()
-            ->assertSee('Penilaian Per Wahana PKPA');
+            ->assertSee('Nilai Preseptor dan Pembimbing');
         $this->actingAs($this->fieldSupervisor)->withSession(['active_role' => 'pembimbing_lapangan'])
             ->get('/pembimbing-lapangan/penilaian-pkpa')
             ->assertOk()

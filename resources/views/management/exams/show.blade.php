@@ -1,8 +1,10 @@
 @extends('layouts.app')
 @section('title','Detail Jadwal Ujian - '.config('app.name'))
-@section('page_title','Detail Jadwal Ujian')
+@section('page_title','Detail Jadwal Ujian Alur Lama')
 @section('content')
-<div class="grid gap-5 lg:grid-cols-[1fr_360px]">
+<div class="space-y-4">
+<x-pkpa.legacy-evaluation-nav />
+<div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
     <x-ui.card>
         <p class="text-sm text-slate-500">{{ $exam->assignment->student->user->name }} | {{ $exam->assignment->student->nim ?: '-' }}</p>
         <h2 class="mt-1 text-2xl font-bold text-slate-950">{{ $exam->assignment->place->name }}</h2>
@@ -11,7 +13,23 @@
         <p class="mt-4 text-sm text-slate-600">Ruangan: {{ $exam->room ?: '-' }} | Link: {{ $exam->meeting_link ?: '-' }}</p>
     </x-ui.card>
     <aside class="space-y-5">
-        <x-ui.card><a href="{{ route('management.exams.edit',$exam) }}" class="block rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white">Edit Jadwal</a><form method="POST" action="{{ route('management.exams.cancel',$exam) }}" class="mt-4">@csrf<input name="reason" required placeholder="Alasan cancel" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><button class="mt-2 w-full rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white">Batalkan</button></form><form method="POST" action="{{ route('management.exams.complete',$exam) }}" class="mt-4">@csrf<button class="w-full rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white">Tandai Selesai</button></form></x-ui.card>
+        <x-ui.card>
+            <h3 class="font-bold">Tindakan Jadwal</h3>
+            @if($exam->canBeRescheduled())
+                <a href="{{ route('management.exams.edit',$exam) }}" class="mt-3 block rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white">Edit Jadwal</a>
+                @if($exam->status === 'dijadwalkan')
+                    <form method="POST" action="{{ route('management.exams.complete',$exam) }}" class="mt-4">@csrf<button class="w-full rounded-lg border border-emerald-600 px-4 py-2 text-sm font-semibold text-emerald-800">Tandai Selesai</button></form>
+                @endif
+            @endif
+            @if($exam->canBeCancelled())
+                <details class="mt-4"><summary class="cursor-pointer text-sm font-semibold text-rose-800">Batalkan Jadwal</summary>
+                    <form method="POST" action="{{ route('management.exams.cancel',$exam) }}" class="mt-2">@csrf<label class="text-sm font-semibold">Alasan pembatalan<input name="reason" required class="si-input"></label><button class="mt-2 rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white">Konfirmasi Batal</button></form>
+                </details>
+            @else
+                <p class="mt-2 text-sm text-slate-600">Tidak ada tindakan untuk status {{ $exam->statusLabel() }}.</p>
+            @endif
+        </x-ui.card>
     </aside>
+</div>
 </div>
 @endsection

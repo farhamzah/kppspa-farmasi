@@ -29,12 +29,20 @@ class PkpaFinalProgramController extends Controller
     ) {
     }
 
-    public function index(): View
+    public function index(Request $request): View
     {
+        $filters = $request->validate(['program_id' => ['nullable', 'integer', 'min:1'], 'q' => ['nullable', 'string', 'max:120']]);
+
         return view('management.pkpa-final-program.index', [
+            'filters' => $filters,
             'programs' => PkpaProgram::with(['domains.practiceDomain'])->latest()->get(),
             'schemes' => PkpaFinalAssessmentScheme::with('components')->latest()->limit(20)->get(),
-            'enrollments' => PkpaEnrollment::with(['program', 'requirements.practiceDomain'])->latest()->paginate(15),
+            'enrollments' => PkpaEnrollment::with(['program', 'requirements.practiceDomain'])
+                ->when($filters['program_id'] ?? null, fn ($q, $program) => $q->where('pkpa_program_id', $program))
+                ->when(filled($filters['q'] ?? null), fn ($q) => $q->where(fn ($student) => $student
+                    ->where('student_name_snapshot', 'like', '%'.trim($filters['q']).'%')
+                    ->orWhere('student_number', 'like', '%'.trim($filters['q']).'%')))
+                ->orderBy('student_name_snapshot')->orderBy('id')->paginate(15)->withQueryString(),
             'summary' => [
                 'schemes' => PkpaFinalAssessmentScheme::count(),
                 'calculations' => PkpaFinalGradeCalculation::count(),

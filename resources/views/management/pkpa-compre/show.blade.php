@@ -1,14 +1,14 @@
 @extends('layouts.app')
 @section('title', 'Penilaian Penguji Komprehensif')
+@section('page_title', 'Penilaian Penguji Komprehensif')
 @section('content')
 <div class="space-y-5">
-    <a class="font-semibold text-cyan-700" href="{{ route('management.pkpa-compre.index', ['program_id' => $link->pkpa_program_id]) }}">Kembali ke Penguji Komprehensif</a>
+    <x-pkpa.compre-nav :program-id="$link->pkpa_program_id" />
     <header class="border-b border-slate-200 pb-4">
         <h1 class="text-2xl font-bold">{{ $link->examiner_name }}</h1>
         <p class="mt-1 text-slate-600">{{ $link->institution }} / {{ $link->exam_label }} / {{ $link->exam_date->format('d/m/Y') }}</p>
         <p class="mt-2 text-sm">Akses: <strong>{{ $link->revoked_at ? 'Dicabut' : ($link->isAvailable() ? 'Aktif' : 'Kedaluwarsa') }}</strong> / Batas: {{ $link->expires_at->format('d/m/Y H:i') }} WIB</p>
     </header>
-    @if(session('status'))<div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">{{ session('status') }}</div>@endif
     @if($errors->any())<div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800">{{ $errors->first() }}</div>@endif
     @if(session('issued_link'))
         <section class="rounded-lg border border-amber-300 bg-amber-50 p-4">
