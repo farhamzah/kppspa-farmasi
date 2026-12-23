@@ -189,6 +189,13 @@
         @apply transition hover:bg-slate-50/70;
     }
 
+    /* The upload matrix has a venue in its last column, not row actions. */
+    main .pkpa-upload-matrix :is(th, td):last-child {
+        width: auto;
+        padding-inline: 0.5rem;
+        text-align: center;
+    }
+
     main input:not([type='checkbox']):not([type='radio']),
     main select,
     main textarea {

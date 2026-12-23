@@ -41,6 +41,7 @@ class PkpaPortfolioBuilderController extends Controller
             'templates' => $view === 'templates' ? PkpaPortfolioTemplate::with(['practiceDomain'])->withCount('sections')->orderBy('code')->get() : collect(),
             'view' => $view, 'programs' => $programs, 'program' => $program, 'filters' => $filters,
             'rows' => $pageRows->appends($filters), 'wahana' => PkpaPortfolioUploadReport::WAHANA,
+            'governmentPlacements' => PkpaPortfolioUploadReport::GOVERNMENT_PLACEMENTS,
             'totals' => collect(PkpaPortfolioUploadReport::WAHANA)->map(fn ($label, $code) => $rows->filter(fn ($row) => isset($row['documents'][$code]))->count()),
         ]);
     }
@@ -88,6 +89,7 @@ class PkpaPortfolioBuilderController extends Controller
             'summary' => [
                 'Program' => $program->code,
                 'Wahana' => $wahana ?? 'Semua wahana',
+                ...(isset($filters['penempatan']) ? ['Penempatan' => PkpaPortfolioUploadReport::GOVERNMENT_PLACEMENTS[$filters['penempatan']]] : []),
                 'Status unggahan' => ['uploaded' => 'Sudah unggah', 'missing' => 'Belum unggah'][$status] ?? 'Semua status',
                 'Pencarian' => $filters['q'] ?? '-',
             ],
@@ -101,7 +103,10 @@ class PkpaPortfolioBuilderController extends Controller
 
         return view('management.pkpa-portfolios.student', [
             'enrollment' => $enrollment,
-            'portfolios' => $portfolios->groupBy(fn ($portfolio) => $report->wahana($portfolio) ?? 'other'),
+            'portfolios' => $portfolios->groupBy(fn ($portfolio) => PkpaPortfolioUploadReport::mainVenue($report->placementCode($portfolio)) ?? 'other'),
+            'placementLabels' => $portfolios->mapWithKeys(fn ($portfolio) => [
+                $portfolio->id => PkpaPortfolioUploadReport::GOVERNMENT_PLACEMENTS[$report->placementCode($portfolio)] ?? null,
+            ]),
             'availableScans' => $portfolios->mapWithKeys(function ($portfolio) use ($report) {
                 $document = $portfolio->signedDocuments->sortByDesc('version_number')->first();
 
@@ -113,13 +118,23 @@ class PkpaPortfolioBuilderController extends Controller
 
     private function filters(Request $request): array
     {
-        return $request->validate([
+        $filters = $request->validate([
             'program_id' => ['nullable', 'integer', Rule::exists('pkpa_programs', 'id')->whereNull('deleted_at')],
             'q' => ['nullable', 'string', 'max:120'],
-            'wahana' => ['nullable', Rule::in(array_keys(PkpaPortfolioUploadReport::WAHANA))],
+            'wahana' => ['nullable', Rule::in([...array_keys(PkpaPortfolioUploadReport::WAHANA), 'PUSKESMAS'])],
+            'penempatan' => ['nullable', Rule::in(array_keys(PkpaPortfolioUploadReport::GOVERNMENT_PLACEMENTS))],
             'upload' => ['nullable', Rule::in(['uploaded', 'missing'])],
             'view' => ['nullable', Rule::in(['wahana', 'templates'])],
         ]);
+
+        if (($filters['wahana'] ?? null) === 'PUSKESMAS') {
+            $filters['wahana'] = 'PEM';
+            $filters['penempatan'] = 'PUSKESMAS';
+        } elseif (($filters['wahana'] ?? null) !== 'PEM') {
+            unset($filters['penempatan']);
+        }
+
+        return $filters;
     }
 
     public function ensure(Request $request, PkpaRotationRun $run)

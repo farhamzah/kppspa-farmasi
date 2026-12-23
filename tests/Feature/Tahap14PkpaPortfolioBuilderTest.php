@@ -331,6 +331,8 @@ class Tahap14PkpaPortfolioBuilderTest extends TestCase
         $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp'])
             ->get(route($index, $filters + ['page' => 6]))->assertOk()
             ->assertSee('Peserta Sudah')->assertSee('Peserta Belum')->assertSee('1 dari 2')
+            ->assertSee('Puskesmas, Dinkes, Loka BPOM')
+            ->assertSee(route($index, $filters + ['view' => 'wahana', 'wahana' => 'PEM']))
             ->assertSee(route('pkpa-signed-documents.show', $new))->assertDontSee(route('pkpa-signed-documents.show', $old).'"')
             ->assertSee('Buka PDF Puskesmas')->assertDontSee('Buka PDF Pemerintahan')->assertDontSee('Mahasiswa Tahap 14');
         $this->get(route($index, $filters + ['wahana' => 'PUSKESMAS', 'upload' => 'missing']))
@@ -344,35 +346,37 @@ class Tahap14PkpaPortfolioBuilderTest extends TestCase
 
         $response = $this->get(route($file, $filters))->assertDownload('rekap-unggahan-portofolio.xlsx');
         $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
-        $this->assertSame('Puskesmas', $sheet->getCell('E3')->getValue());
+        $this->assertSame(['Nama mahasiswa', 'NIM', 'Apotek', 'PBF', 'Pemerintahan', 'Rumah Sakit', 'Industri'], $sheet->rangeToArray('A3:G3')[0]);
+        $this->assertSame('G', $sheet->getHighestColumn());
         $this->assertSame('000871', $sheet->getCell('B5')->getValue());
         $this->assertSame('Terunggah', $sheet->getCell('E5')->getValue());
         $this->assertNull($sheet->getCell('E4')->getValue());
-        $this->assertNull($sheet->getCell('H5')->getValue());
 
-        $byWahana = $filters + ['view' => 'wahana', 'wahana' => 'PUSKESMAS'];
+        $byWahana = $filters + ['view' => 'wahana', 'wahana' => 'PEM', 'penempatan' => 'PUSKESMAS'];
         $this->get(route($index, $byWahana))->assertOk()
-            ->assertSee('Unggahan Puskesmas')->assertSee('Sudah unggah')->assertSee('Belum unggah')
+            ->assertSee('Unggahan Pemerintahan')->assertSee('Puskesmas')->assertSee('Sudah unggah')->assertSee('Belum unggah')
             ->assertSee(route('pkpa-signed-documents.show', ['document' => $new, 'download' => 1]));
 
         $preview = 'management.pkpa-portfolios.upload-report.preview';
         $pdf = 'management.pkpa-portfolios.upload-report.pdf';
         $this->get(route($preview, $filters + ['q' => '000871', 'print' => 1, 'page' => 6]))
             ->assertOk()->assertSee('onload="window.print()"', false)->assertSee('Peserta Sudah')
-            ->assertDontSee('Peserta Belum')->assertSee('Pemerintahan');
+            ->assertDontSee('Peserta Belum')->assertSeeInOrder(['Apotek', 'PBF', 'Pemerintahan', 'Rumah Sakit', 'Industri']);
         $this->get(route($preview, $byWahana))->assertOk()
-            ->assertSee('Peserta Sudah')->assertSee('Peserta Belum')->assertSee('Puskesmas')->assertDontSee('Pemerintahan');
+            ->assertSee('Peserta Sudah')->assertSee('Peserta Belum')->assertSee('Pemerintahan (Puskesmas)')->assertDontSee('Rumah Sakit');
         $wahanaSheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($this->get(route($file, $byWahana))
             ->assertDownload('rekap-unggahan-portofolio.xlsx')->baseResponse->getFile()->getPathname())->getActiveSheet();
-        $this->assertSame('Puskesmas', $wahanaSheet->getCell('C3')->getValue());
+        $this->assertSame('Pemerintahan (Puskesmas)', $wahanaSheet->getCell('C3')->getValue());
         $this->assertSame('Terunggah', $wahanaSheet->getCell('C5')->getValue());
         $this->assertSame('C', $wahanaSheet->getHighestColumn());
         $download = $this->get(route($pdf, $byWahana + ['upload' => 'uploaded']))->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')->assertDownload('rekap-unggahan-portofolio.pdf');
         $this->assertStringStartsWith('%PDF-', $download->getContent());
         $download->assertSee('Peserta Sudah')->assertSee('(Terunggah)', false)
-            ->assertDontSee('Peserta Belum')->assertDontSee('Pemerintahan');
-        $this->get(route($pdf, $filters))->assertOk()->assertSee('Pemerintahan')->assertSee('Peserta Belum');
+            ->assertDontSee('Peserta Belum')->assertSee('Pemerintahan')->assertSee('Puskesmas');
+        $this->get(route($pdf, $filters))->assertOk()
+            ->assertSeeInOrder(['Apotek', 'PBF', 'Pemerintahan', 'Rumah Sakit', 'Industri'])
+            ->assertSee('Peserta Belum')->assertDontSee('Puskesmas');
 
         Storage::disk('local')->delete($new->path);
         $this->get(route($index, $filters + ['wahana' => 'PUSKESMAS', 'upload' => 'missing']))
@@ -383,6 +387,24 @@ class Tahap14PkpaPortfolioBuilderTest extends TestCase
         $this->get(route($preview, $filters))->assertForbidden();
         $this->get(route($pdf, $filters))->assertForbidden();
         $this->get(route('management.pkpa-portfolios.student', $student))->assertForbidden();
+    }
+
+    public function test_government_uploads_cover_dinkes_and_loka_bpom_without_counting_as_puskesmas(): void
+    {
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
+        foreach (['DINKES', 'LOKAPOM'] as $option) {
+            $run = $this->fixtureRun('PEM', 'UPLOAD-'.$option, $option);
+            $portfolio = app(PkpaPortfolioBuilderService::class)->ensureForRun($run, $this->admin);
+            $scan = app(PkpaPortfolioSignedDocumentService::class)->store($portfolio, $this->signedPdfFixture(), $this->student);
+            $params = ['program_id' => $run->pkpa_program_id, 'view' => 'wahana', 'upload' => 'uploaded', 'wahana' => 'PEM'];
+            $this->get(route('management.pkpa-portfolios.index', $params))
+                ->assertOk()->assertSee('Unggahan Pemerintahan')->assertSee('Dinas Kesehatan')->assertSee('Loka BPOM')
+                ->assertSee(route('pkpa-signed-documents.show', $scan));
+            $this->get(route('management.pkpa-portfolios.index', $params + ['penempatan' => $option]))
+                ->assertOk()->assertSee(route('pkpa-signed-documents.show', $scan));
+            $this->get(route('management.pkpa-portfolios.index', $params + ['penempatan' => 'PUSKESMAS']))
+                ->assertOk()->assertDontSee(route('pkpa-signed-documents.show', $scan));
+        }
     }
 
     public function test_incomplete_portfolio_cannot_be_verified_and_coordinator_can_reopen_it(): void

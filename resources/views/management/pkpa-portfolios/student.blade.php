@@ -5,7 +5,7 @@
 
 @section('content')
 <div class="space-y-4">
-    <a href="{{ route('management.pkpa-portfolios.index', ['program_id' => $enrollment->pkpa_program_id, ...request()->only(['q', 'wahana', 'upload', 'page', 'view'])]) }}" class="inline-flex py-2 text-sm font-bold text-cyan-800 hover:underline">Kembali ke Rekap Unggahan</a>
+    <a href="{{ route('management.pkpa-portfolios.index', ['program_id' => $enrollment->pkpa_program_id, ...request()->only(['q', 'wahana', 'penempatan', 'upload', 'page', 'view'])]) }}" class="inline-flex py-2 text-sm font-bold text-cyan-800 hover:underline">Kembali ke Rekap Unggahan</a>
     <section class="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
         <h2 class="break-words text-xl font-bold">{{ $enrollment->student_name_snapshot ?: 'Nama belum tersedia' }}</h2>
         <p class="mt-1 text-sm text-slate-600">{{ $enrollment->student_number }}</p>
@@ -13,9 +13,9 @@
         <div class="mt-4 divide-y divide-slate-200 border-t border-slate-200">
             @foreach($wahana + ['other' => 'Wahana lainnya'] as $code => $label)
                 @foreach($portfolios->get($code, []) as $portfolio)
-                    <article class="py-4">
+                    <article class="scroll-mt-24 py-4" @if($loop->first) id="portofolio-{{ $code }}" @endif>
                         <div class="flex flex-wrap items-start justify-between gap-2">
-                            <div><h3 class="font-bold">{{ $label }}</h3><p class="text-sm text-slate-600">{{ $portfolio->rotationRun?->practiceSite?->name ?: data_get($portfolio->placement_snapshot, 'practice_site', '-') }}</p></div>
+                            <div><h3 class="font-bold">{{ $label }}@if($placementLabels[$portfolio->id]) · {{ $placementLabels[$portfolio->id] }}@endif</h3><p class="text-sm text-slate-600">{{ $portfolio->rotationRun?->practiceSite?->name ?: data_get($portfolio->placement_snapshot, 'practice_site', '-') }}</p></div>
                             <p class="text-sm text-slate-600">{{ $portfolio->statusLabel() }} · {{ count(data_get($portfolio->progress_snapshot, 'blocking', [])) }} catatan</p>
                         </div>
                         <div class="mt-3 flex flex-wrap gap-2">

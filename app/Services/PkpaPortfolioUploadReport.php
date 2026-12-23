@@ -17,10 +17,15 @@ class PkpaPortfolioUploadReport
     public const WAHANA = [
         'APT' => 'Apotek',
         'PBF' => 'PBF',
-        'PUSKESMAS' => 'Puskesmas',
+        'PEM' => 'Pemerintahan',
         'RS' => 'Rumah Sakit',
         'IND' => 'Industri',
-        'PEM' => 'Pemerintahan',
+    ];
+
+    public const GOVERNMENT_PLACEMENTS = [
+        'PUSKESMAS' => 'Puskesmas',
+        'DINKES' => 'Dinas Kesehatan',
+        'LOKAPOM' => 'Loka BPOM',
     ];
 
     public static function columns(array $filters): array
@@ -28,7 +33,9 @@ class PkpaPortfolioUploadReport
         if (($filters['view'] ?? null) === 'wahana' && isset(self::WAHANA[$filters['wahana'] ?? ''])) {
             $code = $filters['wahana'];
 
-            return [$code => self::WAHANA[$code]];
+            $placement = self::GOVERNMENT_PLACEMENTS[$filters['penempatan'] ?? ''] ?? null;
+
+            return [$code => self::WAHANA[$code].($placement ? ' ('.$placement.')' : '')];
         }
 
         return self::WAHANA;
@@ -57,7 +64,7 @@ class PkpaPortfolioUploadReport
             ->latest('id');
     }
 
-    public function wahana(PkpaRotationPortfolio $portfolio): ?string
+    public function placementCode(PkpaRotationPortfolio $portfolio): ?string
     {
         $run = $portfolio->rotationRun;
         $domain = $portfolio->practiceDomain?->code;
@@ -66,8 +73,16 @@ class PkpaPortfolioUploadReport
         if ($option === 'PUSKESMAS' || in_array($domain, ['PKM', 'PUSKESMAS'], true)) {
             return 'PUSKESMAS';
         }
+        if ($domain === 'PEM' && isset(self::GOVERNMENT_PLACEMENTS[$option])) {
+            return $option;
+        }
 
         return isset(self::WAHANA[$domain]) ? $domain : null;
+    }
+
+    public static function mainVenue(?string $placementCode): ?string
+    {
+        return isset(self::GOVERNMENT_PLACEMENTS[$placementCode]) ? 'PEM' : $placementCode;
     }
 
     public function rows(?PkpaProgram $program, array $filters): Collection
@@ -84,8 +99,17 @@ class PkpaPortfolioUploadReport
 
         $uploads = $this->documentsByEnrollment($program, collect($students->modelKeys()));
 
-        return $students->map(function (PkpaEnrollment $student) use ($uploads) {
-            return ['student' => $student, 'documents' => $uploads->get($student->id, [])];
+        return $students->map(function (PkpaEnrollment $student) use ($uploads, $filters) {
+            $documents = [];
+            foreach ($uploads->get($student->id, []) as $placement => $file) {
+                $wahana = self::mainVenue($placement);
+                if ($wahana === 'PEM' && filled($filters['penempatan'] ?? null) && $placement !== $filters['penempatan']) {
+                    continue;
+                }
+                $documents[$wahana][$placement] = $file;
+            }
+
+            return ['student' => $student, 'documents' => $documents];
         })->filter(function (array $row) use ($filters) {
             $target = $filters['wahana'] ?? null;
             $status = $filters['upload'] ?? null;
@@ -104,7 +128,7 @@ class PkpaPortfolioUploadReport
             ->map(function (Collection $portfolios) {
                 $documents = [];
                 foreach ($portfolios as $portfolio) {
-                    $code = $this->wahana($portfolio);
+                    $code = $this->placementCode($portfolio);
                     $document = $portfolio->latestSignedDocument;
                     if ($code && ! isset($documents[$code]) && $this->isAvailable($document)) {
                         $documents[$code] = $document;

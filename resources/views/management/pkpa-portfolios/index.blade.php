@@ -27,6 +27,7 @@
     @else
         <form method="GET" action="{{ route('management.pkpa-portfolios.index') }}" class="grid items-end gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-[1.25fr_1fr_0.8fr_0.9fr_auto]">
             @if($view === 'wahana')<input type="hidden" name="view" value="wahana">@endif
+            @if(filled($filters['penempatan'] ?? null))<input type="hidden" name="penempatan" value="{{ $filters['penempatan'] }}">@endif
             <div class="min-w-0 text-sm">
                 <label for="upload-program" class="font-semibold">Program PKPA</label>
                 <select id="upload-program" name="program_id" class="si-input min-h-11">
@@ -86,37 +87,63 @@
             @endif
         </div>
         @if($view === 'wahana')
+            @if($filters['wahana'] === 'PEM')
+                <nav aria-label="Penempatan Pemerintahan" class="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-200 px-4 sm:px-6">
+                    @foreach(['' => 'Semua Penempatan'] + $governmentPlacements as $code => $label)
+                        @php($selected = ($filters['penempatan'] ?? '') === $code)
+                        <a href="{{ route('management.pkpa-portfolios.index', array_replace($filters, ['program_id' => $program?->id, 'penempatan' => $code ?: null])) }}"
+                           @if($selected) aria-current="page" @endif
+                           class="inline-flex min-h-11 items-center border-b-2 text-sm font-semibold {{ $selected ? 'border-cyan-700 text-cyan-800' : 'border-transparent text-slate-600 hover:text-cyan-800' }}">{{ $label }}</a>
+                    @endforeach
+                </nav>
+            @endif
             @include('management.pkpa-portfolios.by-wahana')
         @else
-        <div class="relative overflow-auto overscroll-x-contain" tabindex="0" role="region" aria-label="Matriks unggahan per mahasiswa dan wahana">
-            <table class="w-full min-w-[560px] table-fixed border-separate border-spacing-0 text-sm sm:min-w-[720px]">
-                <thead>
+        <div class="relative isolate max-h-[min(68dvh,40rem)] max-w-full overflow-auto overscroll-x-contain border-y border-slate-200" tabindex="0" role="region" aria-label="Matriks unggahan per mahasiswa dan wahana">
+            <table class="pkpa-upload-matrix w-full min-w-[52rem] table-fixed border-separate border-spacing-0 text-sm">
+                <colgroup>
+                    <col class="w-[9rem] sm:w-[13rem]">
+                    @foreach($wahana as $code => $label)
+                        <col @class(['w-[11rem]' => $code === 'PEM'])>
+                    @endforeach
+                </colgroup>
+                <thead class="sticky top-0 z-20 bg-slate-100">
                     <tr class="bg-slate-100">
-                        <th scope="col" class="sticky left-0 z-10 w-32 border-b border-r border-slate-200 bg-slate-100 px-3 py-3 text-left sm:w-[12rem] sm:px-5">Mahasiswa / NIM</th>
+                        <th scope="col" class="sticky left-0 z-10 border-b border-r border-slate-200 bg-slate-100 px-3 py-3 text-left sm:px-5">Mahasiswa / NIM</th>
                         @foreach($wahana as $code => $label)
-                            <th scope="col" class="break-words border-b border-slate-200 px-2 py-3 text-center whitespace-normal {{ ($filters['wahana'] ?? '') === $code ? 'bg-cyan-50 text-cyan-900' : '' }}">
-                                {{ $label }}
-                                <span class="mt-1 block whitespace-nowrap text-xs font-normal text-slate-600" title="{{ $totals[$code] }} dari {{ $rows->total() }} mahasiswa sudah unggah">{{ $totals[$code] }} dari {{ $rows->total() }}<span class="sr-only"> sudah unggah</span></span>
+                            @php($venueFilter = ($filters['wahana'] ?? null) === $code ? $filters : array_diff_key($filters, ['upload' => true, 'penempatan' => true]))
+                            <th scope="col" class="border-b border-slate-200 px-2 py-3 text-center align-top whitespace-normal {{ ($filters['wahana'] ?? '') === $code ? 'bg-cyan-50 text-cyan-900' : '' }}">
+                                <a href="{{ route('management.pkpa-portfolios.index', array_replace($venueFilter, ['program_id' => $program?->id, 'view' => 'wahana', 'wahana' => $code])) }}"
+                                   class="font-bold text-cyan-800 hover:underline focus-visible:underline">{{ $label }}</a>
+                                <span class="mt-1 block whitespace-nowrap text-xs font-normal normal-case tracking-normal text-slate-600 tabular-nums" title="{{ $totals[$code] }} dari {{ $rows->total() }} mahasiswa sudah unggah">{{ $totals[$code] }} dari {{ $rows->total() }}<span class="sr-only"> sudah unggah</span></span>
+                                @if($code === 'PEM')
+                                    <span class="mt-0.5 block text-xs font-medium normal-case tracking-normal text-slate-600">{{ $governmentPlacements[$filters['penempatan'] ?? ''] ?? 'Puskesmas, Dinkes, Loka BPOM' }}</span>
+                                @endif
                             </th>
                         @endforeach
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($rows as $row)
+                        @php($studentUrl = route('management.pkpa-portfolios.student', ['enrollment' => $row['student'], ...$filters, 'page' => $rows->currentPage()]))
                         <tr class="group">
-                            <th scope="row" class="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-3 py-2 text-left group-hover:bg-slate-50 sm:px-5">
-                                <a class="block min-h-10 break-words font-bold text-cyan-800 hover:underline" href="{{ route('management.pkpa-portfolios.student', ['enrollment' => $row['student'], ...$filters, 'page' => $rows->currentPage()]) }}">
+                            <th scope="row" class="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-3 py-2 text-left whitespace-normal group-hover:bg-slate-50 sm:px-5">
+                                <a class="block min-h-10 break-words font-bold text-cyan-800 hover:underline" href="{{ $studentUrl }}">
                                     {{ $row['student']->student_name_snapshot ?: 'Nama belum tersedia' }}
                                     <span class="block break-all text-xs font-normal text-slate-600">{{ $row['student']->student_number }}</span>
                                 </a>
                             </th>
                             @foreach($wahana as $code => $label)
-                                @php($document = $row['documents'][$code] ?? null)
+                                @php($documents = $row['documents'][$code] ?? [])
                                 <td class="border-b border-slate-200 p-1 text-center {{ ($filters['wahana'] ?? '') === $code ? 'bg-cyan-50/60' : 'group-hover:bg-slate-50' }}">
-                                    @if($document)
+                                    @if(count($documents) > 1)
+                                        <a href="{{ $studentUrl }}#portofolio-{{ $code }}" class="inline-flex min-h-11 items-center px-2 font-semibold text-cyan-800 hover:underline" aria-label="Lihat {{ count($documents) }} PDF {{ $label }}">{{ count($documents) }} PDF</a>
+                                    @elseif($documents)
+                                        @php($document = reset($documents))
+                                        @php($documentLabel = $governmentPlacements[array_key_first($documents)] ?? $label)
                                         <a href="{{ route('pkpa-signed-documents.show', $document) }}" target="_blank" rel="noopener"
-                                           title="Buka PDF {{ $label }} · v{{ $document->version_number }}"
-                                           aria-label="Buka PDF {{ $label }} (tab baru)"
+                                           title="Buka PDF {{ $documentLabel }} · v{{ $document->version_number }}"
+                                           aria-label="Buka PDF {{ $documentLabel }} (tab baru)"
                                            class="inline-flex size-11 items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-50">
                                             <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
                                         </a>
@@ -127,7 +154,7 @@
                             @endforeach
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="px-4 py-5 text-sm text-slate-600">Tidak ada mahasiswa sesuai filter.</td></tr>
+                        <tr><td colspan="{{ count($wahana) + 1 }}" class="px-4 py-5 text-sm text-slate-600">Tidak ada mahasiswa sesuai filter.</td></tr>
                     @endforelse
                 </tbody>
             </table>

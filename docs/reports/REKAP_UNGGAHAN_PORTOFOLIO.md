@@ -1,8 +1,9 @@
 # Rekap Unggahan Portofolio PKPA
 
 - Menu pengelola Portofolio PKPA langsung membuka rekap. Satu baris per peserta program, termasuk peserta aktif, ditunda, atau selesai yang belum memiliki portofolio. Peserta draf, dibatalkan, dan diarsipkan tidak masuk.
-- Kolom Apotek, PBF, Puskesmas, Rumah Sakit, Industri, dan Pemerintahan menandai PDF bertanda tangan versi terakhir yang tersedia pada portofolio aktif. Sel kosong berarti belum ada PDF yang tersedia, termasuk jika rotasinya belum dimulai. Tanda unggah bukan persetujuan pembimbing, bukan pemeriksaan tanda tangan, dan bukan pemeriksaan bahwa scan sesuai isi terbaru.
-- Puskesmas ditentukan dari pilihan rotasi/tempat sehingga tidak tercampur dengan Dinas Kesehatan dan Loka BPOM di Pemerintahan.
+- Rekap, pratinjau, PDF, dan Excel menggunakan lima wahana utama: Apotek, PBF, Pemerintahan, Rumah Sakit, dan Industri. Sel kosong berarti belum ada PDF yang tersedia, termasuk jika rotasinya belum dimulai. Tanda unggah bukan persetujuan pembimbing, bukan pemeriksaan tanda tangan, dan bukan pemeriksaan bahwa scan sesuai isi terbaru.
+- Pemerintahan menandai adanya PDF dari Puskesmas, Dinas Kesehatan, atau Loka BPOM. Pilihan penempatan dapat disaring pada tampilan **Per Wahana > Pemerintahan**. Sel dengan beberapa PDF membuka detail mahasiswa. Untuk sidang, hanya PDF Puskesmas yang dihitung sebagai laporan Puskesmas.
+- Judul kolom dapat dibuka untuk melihat unggahan per wahana. Matriks mempertahankan judul kolom dan nama mahasiswa saat tabel digulir.
 - Pilih program dan cari nama/NIM. Pilih wahana untuk menyaring mahasiswa yang sudah atau belum unggah; semua kolom tetap terlihat. Jumlah pada kepala kolom dan ekspor Excel mengikuti filter untuk seluruh hasil, bukan hanya halaman berjalan.
 - Nama mahasiswa membuka detail per wahana, termasuk pratinjau dan unduh scan terbaru, unduhan keluaran portofolio dari sistem, riwayat PDF, terbitkan, dan buka ulang sesuai status. Centang membuka PDF melalui akses yang sudah dilindungi. Template tersedia di tab terpisah.
 - Hak akses tidak berubah: rekap dan ekspor hanya untuk admin/koordinator. Ekspor menyimpan nilai teks sebagai string, termasuk NIM berawalan nol dan nama yang diawali karakter formula.
