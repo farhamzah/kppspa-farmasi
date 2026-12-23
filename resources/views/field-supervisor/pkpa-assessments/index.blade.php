@@ -3,5 +3,5 @@
 @section('title', 'Penilaian PKPA')
 
 @section('content')
-@include('shared.pkpa-assessment-queue', ['title' => 'Penilaian Preseptor', 'assignments' => $assignments, 'routePrefix' => 'field-supervisor', 'attendanceSummaries' => $attendanceSummaries])
+@include('shared.pkpa-assessment-queue', ['title' => 'Penilaian Preseptor', 'routePrefix' => 'field-supervisor'])
 @endsection

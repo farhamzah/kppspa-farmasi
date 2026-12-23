@@ -11,7 +11,7 @@
     $recommendations = data_get($summary, 'recommendations', []);
     $attendance = $attendanceSummary ?? data_get($summary, 'attendance', []);
     $latestReadiness = $assignment->assessment?->rotationRun?->academicReadinessReviews?->sortByDesc('reviewed_at')->first();
-    $waitingForCompletion = $assignment->assessment?->scheme?->require_academic_readiness && $latestReadiness?->status !== 'ready_for_assessment';
+    $waitingForCompletion = !in_array($score->status, ['submitted', 'approved', 'locked'], true) && $assignment->assessment?->scheme?->require_academic_readiness && $latestReadiness?->status !== 'ready_for_assessment';
     $locked = $waitingForCompletion || $assignment->status === 'replaced' || in_array($score->status, ['submitted', 'approved', 'locked'], true);
     if (in_array($score->status, ['submitted', 'approved', 'locked'], true)) {
         $attendance = data_get($summary, 'attendance', $attendance);
@@ -33,7 +33,7 @@
         @if(data_get($summary, 'basis'))<p class="mt-3 whitespace-pre-line break-words text-sm text-slate-700">Dasar pencatatan: {{ data_get($summary, 'basis') }}</p>@endif
     </section>
 @else
-<details class="mt-5 overflow-hidden rounded-lg border border-slate-200 bg-white" @if($isSubmittedForm || in_array($routePrefix, ['management', 'external-preceptor'], true)) open @endif>
+<details class="mt-3 overflow-clip rounded-lg border border-slate-200 bg-white" @if($compact || $isSubmittedForm || in_array($routePrefix, ['management', 'external-preceptor'], true)) open @endif>
     <summary class="cursor-pointer list-none items-center justify-between gap-3 bg-slate-50 px-4 py-4 marker:hidden sm:px-5 {{ $compact ? 'hidden' : 'flex' }}">
         <span>
             <span class="block text-sm font-black text-slate-950">{{ $locked ? 'Lihat Penilaian' : 'Isi Penilaian' }} {{ $rubricName }}</span>
@@ -44,7 +44,7 @@
 <form id="{{ $formId }}" method="POST" action="{{ route($routePrefix.'.pkpa-assessments.scores.save', ['score' => $score] + ($backFilters ?? [])) }}" class="border-t border-slate-200" data-assessment-form data-assessment-locked="{{ $locked ? 'true' : 'false' }}">
     @csrf
     <input type="hidden" name="assessment_score_id" value="{{ $score->id }}">
-    @if(in_array($routePrefix, ['management', 'external-preceptor'], true))<input type="hidden" name="score_version" value="{{ $score->row_version }}">@endif
+    <input type="hidden" name="score_version" value="{{ $score->row_version }}">
     @if($waitingForCompletion)
         <div class="border-b border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-900 sm:px-5">
             <p class="font-black">Penilaian belum dapat diisi.</p>
@@ -63,13 +63,15 @@
                 <p class="text-sm font-black text-slate-950">Rubrik Penilaian PKPA {{ $rubricName }}</p>
                 @if($assessorType === 'field_supervisor')
                     <p class="mt-1 text-xs text-slate-500">{{ \App\Support\PkpaPreceptorAssessment::reference($rubricKey) }}</p>
+                @else
+                    <p class="mt-1 text-xs text-slate-600">Pembimbing Dalam · Lampiran {{ \App\Support\PkpaSupervisorRubric::APPENDICES[$rubricKey] }} · {{ count(array_merge(...array_column($sections, 'criteria'))) }} butir @if($rubricKey === 'IND') · Rata-rata per kelompok @endif</p>
                 @endif
                 @unless($compact)
                     <p class="mt-1 text-sm text-slate-600">Pilih skor 1–5 pada setiap butir. Buka panduan skor bila memerlukan rincian.</p>
                 @endunless
             </div>
             <div class="flex items-center gap-3">
-                <span class="text-xs font-bold uppercase text-slate-500">Nilai sementara</span>
+                <span class="text-xs font-bold uppercase text-slate-500">{{ $waitingForCompletion ? 'Belum siap' : ($locked ? 'Nilai terkunci' : 'Nilai sementara') }}</span>
                 <output class="min-w-20 rounded-xl bg-cyan-700 px-4 py-2 text-center text-xl font-black text-white" data-assessment-total>{{ number_format((float) ($score->raw_score ?? 0), 2) }}</output>
             </div>
         </div>
@@ -112,7 +114,9 @@
                                 <div class="min-w-0">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <p class="text-sm font-bold text-slate-800">{{ $criterion['name'] }}</p>
-                                        <span class="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-500">{{ $criterion['weight'] }}%</span>
+                                        @unless($rubricKey === 'IND' && $assessorType === 'internal_supervisor')
+                                            <span class="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-500">{{ $criterion['weight'] }}%</span>
+                                        @endunless
                                         @if($criterion['automatic'])
                                             <span class="rounded-full bg-cyan-50 px-2 py-1 text-xs font-bold text-cyan-700">Otomatis</span>
                                         @endif
@@ -183,6 +187,7 @@
             <label class="grid gap-2"><span class="text-sm font-bold text-slate-700">Dasar pencatatan oleh koordinator</span><textarea name="recording_basis" rows="2" maxlength="1500" required class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" @disabled($locked)>{{ old('recording_basis', data_get($summary, 'basis')) }}</textarea></label>
         </section>
     @endif
+    @unless($locked)
     <div data-score-actions class="sticky bottom-0 flex flex-col gap-3 border-t border-slate-200 bg-white/95 px-4 py-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <p class="text-xs text-slate-500">Draf masih dapat diperbaiki. Setelah dikirim, nilai terkunci.</p>
         <div class="flex flex-wrap gap-2">
@@ -190,6 +195,7 @@
             <button data-score-submit formaction="{{ route($routePrefix.'.pkpa-assessments.scores.submit', ['score' => $score] + ($backFilters ?? [])) }}" class="rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white" @disabled($locked)>Kirim & Kunci</button>
         </div>
     </div>
+    @endunless
 </form>
 </details>
 @endif

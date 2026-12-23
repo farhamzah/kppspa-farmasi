@@ -7,6 +7,7 @@ use App\Models\PkpaRotationComponentScore;
 use App\Models\User;
 use App\Support\PkpaApotekAssessment;
 use App\Support\PkpaPreceptorAssessment;
+use App\Support\PkpaSupervisorRubric;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -33,6 +34,7 @@ class PkpaApotekAssessmentService
         $this->ensureGuide($score);
 
         $assessorType = (string) $score->assessor?->assessor_type;
+        $key = PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun);
         $sections = PkpaPreceptorAssessment::sectionsFor($score);
         $definitions = collect($sections)->flatMap(fn ($section) => $section['criteria']);
         $submitted = collect($data['criteria'] ?? []);
@@ -85,11 +87,11 @@ class PkpaApotekAssessmentService
         $saved->update(['source_summary' => [
             ...($actor instanceof PkpaPreceptorAssessmentLink ? ['method' => 'preceptor_link', 'preceptor_link_id' => $actor->id] : []),
             'format' => 'guide_assessment_rubric',
-            'version' => PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun) === 'APT' ? PkpaApotekAssessment::VERSION : PkpaPreceptorAssessment::VERSION,
-            'rubric_key' => PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun),
+            'version' => $key === 'APT' ? PkpaApotekAssessment::VERSION : ($assessorType === 'field_supervisor' ? PkpaPreceptorAssessment::VERSION : PkpaSupervisorRubric::VERSION),
+            'rubric_key' => $key,
             'reference' => $assessorType === 'field_supervisor'
                 ? PkpaPreceptorAssessment::reference(PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun))
-                : 'Lembar Penilaian Pembimbing Dalam Apotek',
+                : 'Panduan PKPA 2026, Lampiran '.PkpaSupervisorRubric::APPENDICES[$key].' - Pembimbing Dalam '.PkpaPreceptorAssessment::name($key),
             'assessor_type' => $assessorType,
             'criteria' => $criterionScores->all(),
             'sections' => $sections,

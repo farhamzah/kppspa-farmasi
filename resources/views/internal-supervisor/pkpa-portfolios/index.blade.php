@@ -3,16 +3,19 @@
 @section('page_title', 'Pemeriksaan Portofolio')
 @section('content')
 <div class="space-y-5">
-    <h2 class="text-sm font-semibold text-cyan-800">Wahana PKPA</h2>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-bold">Portofolio per Wahana PKPA</h2>
+        <a href="{{ route('internal-supervisor.pkpa-assessments.index') }}" class="inline-flex min-h-10 items-center text-sm font-bold text-cyan-800 underline">Buka Nilai per Wahana</a>
+    </div>
     @if($errors->any())<p class="rounded-lg bg-rose-50 p-4 text-sm text-rose-800">{{ $errors->first() }}</p>@endif
     <form method="GET" class="grid gap-3 rounded-lg bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
         <label class="grid gap-1 text-sm font-semibold">Cari mahasiswa atau tempat<input name="q" value="{{ request('q') }}" class="rounded-lg border-slate-200"></label>
         <label class="grid gap-1 text-sm font-semibold">Wahana<select name="domain" class="rounded-lg border-slate-200"><option value="">Semua wahana</option>@foreach(\App\Models\PkpaPracticeDomain::orderBy('name')->get() as $domain)<option value="{{ $domain->id }}" @selected(request('domain') == $domain->id)>{{ $domain->name }}</option>@endforeach</select></label>
-        <label class="grid gap-1 text-sm font-semibold">Status<select name="status" class="rounded-lg border-slate-200"><option value="ready" @selected(request('status', 'ready') === 'ready')>Siap Divalidasi</option><option value="all" @selected(request('status') === 'all')>Semua Portofolio</option></select></label>
+        <label class="grid gap-1 text-sm font-semibold">Status<select name="status" class="rounded-lg border-slate-200"><option value="ready" @selected($status === 'ready')>Siap Divalidasi</option><option value="all" @selected($status === 'all')>Semua Portofolio</option></select></label>
         <div class="flex items-end gap-2"><button class="min-h-11 rounded-lg bg-cyan-700 px-4 text-sm font-bold text-white">Terapkan</button><a href="{{ route('internal-supervisor.pkpa-portfolios.index') }}" class="p-3 text-sm font-semibold">Reset</a></div>
     </form>
     <x-pkpa.bulk-validation :action="route('internal-supervisor.pkpa-portfolios.bulk-approve')" label="Setujui Terpilih" />
-    @forelse($runs->groupBy(fn ($run) => $run->practiceDomain?->name ?: 'Wahana lainnya') as $domainName => $domainRuns)
+    @forelse($runs->groupBy(fn ($run) => $run->assessmentVenue()) as $domainName => $domainRuns)
         <section class="overflow-hidden rounded-lg bg-white ring-1 ring-slate-200">
             <h2 class="border-b border-slate-100 px-5 py-4 text-lg font-bold">{{ $domainName }}</h2>
             <div class="divide-y divide-slate-100">
@@ -30,7 +33,7 @@
             </div>
         </section>
     @empty
-        <p class="rounded-lg bg-white p-6 text-sm text-slate-500">Tidak ada portofolio pada filter ini.</p>
+        <p class="rounded-lg bg-white p-6 text-sm text-slate-600">Tidak ada portofolio pada filter ini. <a class="font-bold text-cyan-800 underline" href="{{ route('internal-supervisor.pkpa-portfolios.index', ['status' => 'all']) }}">Lihat semua portofolio</a></p>
     @endforelse
     {{ $pagination->links() }}
 </div>

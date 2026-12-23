@@ -53,22 +53,27 @@ class PkpaAssessmentController extends Controller
                 ->where('student_name_snapshot', 'like', '%'.trim($filters['q']).'%')
                 ->orWhere('student_number', 'like', '%'.trim($filters['q']).'%'))));
         $assessmentQuery = PkpaRotationAssessment::whereHas('rotationRun', $runFilter);
+        $pending = $runFilter(PkpaRotationRun::query())->whereNull('cancelled_at')
+            ->whereNotIn('status', ['cancelled', 'superseded'])->whereDoesntHave('rotationAssessment');
 
         return view('management.pkpa-assessments.index', [
             'tab' => $tab,
             'filters' => $filters,
+            'pendingVenues' => $tab === 'grades' ? (clone $pending)
+                ->with(['practiceDomain', 'practiceDomainOption', 'practiceSite.practiceDomainOption', 'program'])
+                ->get()->groupBy(fn ($run) => $run->program?->code.' / '.$run->assessmentVenue()) : collect(),
             'programs' => PkpaProgram::latest('id')->get(['id', 'code']),
             'domains' => PkpaPracticeDomain::orderBy('sort_order')->get(['id', 'name']),
             'programDomains' => $tab !== 'grades' ? $byVenue(PkpaProgramDomain::with(['program', 'practiceDomain', 'activeAssessmentScheme']))->get() : collect(),
             'schemes' => $tab === 'schemes' ? PkpaAssessmentScheme::with('programDomain.practiceDomain', 'components')
                 ->whereHas('programDomain', $byVenue)->latest('id')->paginate(15)->withQueryString() : null,
             'assessments' => $tab === 'grades' ? (clone $assessmentQuery)
-                ->with(['scheme', 'rotationRun.enrollment', 'rotationRun.practiceDomain', 'rotationRun.practiceSite', 'componentScores.assessor', 'gradeResult'])
+                ->with(['scheme', 'rotationRun.enrollment', 'rotationRun.practiceDomain', 'rotationRun.practiceDomainOption', 'rotationRun.practiceSite.practiceDomainOption', 'componentScores.assessor', 'gradeResult'])
                 ->latest('id')->paginate(15)->withQueryString() : null,
-            'runs' => $tab === 'prepare' ? $runFilter(PkpaRotationRun::with([
-                'enrollment', 'practiceDomain', 'practiceSite', 'requirement.programDomain.activeAssessmentScheme',
+            'runs' => $tab === 'prepare' ? $pending->with([
+                'enrollment', 'practiceDomain', 'practiceDomainOption', 'practiceSite.practiceDomainOption', 'requirement.programDomain.activeAssessmentScheme',
                 'academicReadinessReviews' => fn ($q) => $q->latest('reviewed_at')->limit(1),
-            ]))->whereNotIn('status', ['cancelled', 'superseded'])->whereDoesntHave('rotationAssessment')->latest('id')->paginate(15)->withQueryString() : null,
+            ])->latest('id')->paginate(15)->withQueryString() : null,
             'summary' => $tab === 'grades' ? [
                 'Formulir penilaian' => (clone $assessmentQuery)->count(),
                 'Isian lengkap' => (clone $assessmentQuery)->where('completion_status', 'complete')->count(),
@@ -295,6 +300,8 @@ class PkpaAssessmentController extends Controller
         $runs = PkpaRotationRun::query()
             ->where('pkpa_program_id', $programDomain->pkpa_program_id)
             ->where('practice_domain_id', $programDomain->practice_domain_id)
+            ->whereHas('requirement', fn ($q) => $q->where('pkpa_program_domain_id', $programDomain->id))
+            ->whereNotIn('status', ['cancelled', 'superseded'])
             ->whereNull('cancelled_at')
             ->whereDoesntHave('rotationAssessment')
             ->get();

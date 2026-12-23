@@ -13,7 +13,10 @@
             <h2 data-score-student class="text-xl font-bold text-slate-950">{{ $run->studentDisplayName() }}</h2>
             <span class="rounded-full px-3 py-1 text-sm font-bold {{ $locked ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700' }}">{{ $locked ? 'Terkirim dan terkunci' : 'Draf' }}</span>
         </div>
-        <p class="mt-1 break-words text-sm text-slate-600">Penilaian {{ $label }} · {{ $run->studentDisplaySecondary() }} · {{ $run->practiceDomain?->name }} · {{ $run->practiceSite?->name }}</p>
+        <p class="mt-1 break-words text-sm text-slate-600">Penilaian {{ $label }} · {{ $run->studentDisplaySecondary() }} · {{ $run->assessmentVenue() }} · {{ $run->practiceSite?->name }}</p>
+        @if(!$fieldScore && $run->assessmentVenue() === 'PBF')
+            <p class="mt-2 text-sm font-semibold text-cyan-800">Nilai total manual · Bobot rubrik pembimbing PBF menunggu konfirmasi.</p>
+        @endif
         <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
             <div><dt class="text-slate-500">Penilai</dt><dd class="font-bold">{{ $score->assessor->name_snapshot }}</dd></div>
             <div><dt class="text-slate-500">Penginput</dt><dd class="font-bold">

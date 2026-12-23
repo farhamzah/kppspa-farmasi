@@ -49,7 +49,9 @@
         'Laporan Akhir' => 'Dokumen laporan atau keluaran akhir yang sedang diperiksa.',
         'Portofolio PKPA' => 'Penyusunan portofolio PKPA per wahana secara bertahap.',
         'Portofolio' => 'Penyusunan portofolio PKPA per wahana secara bertahap.',
-        'Ujian' => 'Pengajuan, jadwal, dan pelaksanaan ujian PKPA.',
+        'Ujian' => 'Kelengkapan laporan portofolio dan jadwal sidang.',
+        'Penilaian Komprehensif' => 'Jadwal sidang, peran dalam tim penguji, dan rubrik penilaian.',
+        'Sidang Komprehensif' => 'Kesiapan peserta, jadwal, penguji, undangan, dan rekap nilai.',
         'Nilai PKPA' => 'Rekap nilai PKPA dari pembimbing dalam, preseptor, dan ujian.',
         'Hasil Akhir PKPA' => 'Status kelulusan dan penyelesaian akhir program.',
         'Mahasiswa Bimbingan' => 'Daftar mahasiswa yang menjadi tanggung jawab pembimbing dalam.',
@@ -148,7 +150,7 @@
         'pembimbing_lapangan' => [
             ['01', 'Penugasan', 'Lihat mahasiswa yang ditempatkan pada lokasi praktik'],
             ['02', 'Operasional', 'Pantau kehadiran dan kegiatan harian di lapangan'],
-            ['03', 'Validasi', 'Periksa logbook serta dokumen yang perlu konfirmasi'],
+            ['03', 'Portofolio', 'Tinjau portofolio mahasiswa per wahana'],
             ['04', 'Penilaian', 'Isi penilaian preseptor sesuai periode yang berjalan'],
         ],
         'penguji' => [
@@ -185,6 +187,8 @@
         'Laporan Akhir' => 'student.pkpa-final-report.show',
         'Portofolio PKPA' => $activeRole === 'mahasiswa' ? 'student.pkpa-portfolios.index' : 'management.pkpa-portfolios.index',
         'Ujian' => 'student.pkpa-exams.index',
+        'Penilaian Komprehensif' => 'pkpa-compre.internal.index',
+        'Sidang Komprehensif' => 'management.pkpa-compre.sessions.index',
         'Nilai PKPA' => 'student.pkpa-grades.index',
         'Hasil Akhir PKPA' => 'student.pkpa-final-results.index',
         'Mahasiswa Bimbingan' => $activeRole === 'pembimbing_lapangan'
@@ -414,13 +418,13 @@
             'visible' => in_array($role, ['admin', 'koordinator_kp', 'pembimbing_dalam'], true),
         ],
         [
-            'label' => 'Ujian terjadwal',
+            'label' => 'Ujian terjadwal (alur lama)',
             'value' => (int) ($examStats['ujian_terjadwal'] ?? $examStats['ujian_mendatang'] ?? $examStats['dijadwalkan'] ?? 0),
             'route' => $activeRole === 'penguji' ? 'examiner.pkpa-exams.index' : ($activeRole === 'pembimbing_dalam' ? 'internal-supervisor.pkpa-exams.index' : 'management.pkpa-exams.index'),
             'visible' => in_array($role, ['admin', 'koordinator_kp', 'pembimbing_dalam', 'penguji'], true),
         ],
         [
-            'label' => 'Nilai belum dikirim',
+            'label' => 'Nilai belum dikirim (alur lama)',
             'value' => (int) ($scoreStats['belum_submit'] ?? $scoreStats['ujian_belum_submit'] ?? 0),
             'route' => $role === 'penguji' ? 'examiner.assessments.index' : ($role === 'pembimbing_lapangan' ? 'field-supervisor.assessments.index' : 'internal-supervisor.assessments.index'),
             'visible' => in_array($role, ['pembimbing_dalam', 'pembimbing_lapangan', 'penguji'], true),
@@ -617,7 +621,7 @@
                     <a href="{{ $href }}" class="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-cyan-200 hover:shadow-md">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
-                                <h3 class="font-black text-slate-950 group-hover:text-cyan-800">{{ $feature }}</h3>
+                                <h3 class="font-black text-slate-950 group-hover:text-cyan-800">{{ \App\Support\RoleDashboard::menuLabel($feature) }}</h3>
                                 <p class="mt-1 text-sm leading-6 text-slate-500">{{ $featureDescriptions[$feature] ?? 'Modul kerja sesuai peran Anda.' }}</p>
                             </div>
                             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-50 text-cyan-700 ring-1 ring-cyan-100 transition group-hover:bg-cyan-700 group-hover:text-white">

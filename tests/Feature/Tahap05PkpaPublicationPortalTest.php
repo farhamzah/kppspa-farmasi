@@ -430,7 +430,8 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
             ->get('/mahasiswa/portofolio-pkpa')
             ->assertOk()
             ->assertSee('Portofolio Digital Rotasi')
-            ->assertSee('difokuskan ke wahana Apotek lebih dulu')
+            ->assertDontSee('difokuskan ke wahana Apotek lebih dulu')
+            ->assertSee('Syarat dan jadwal sidang')
             ->assertSee($assignment->practice_site_name_snapshot);
     }
 

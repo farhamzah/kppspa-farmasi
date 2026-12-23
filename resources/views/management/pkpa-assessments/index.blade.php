@@ -5,8 +5,8 @@
 
 @section('content')
 @php
-    $assessmentGroups = $assessments?->getCollection()->groupBy(fn ($assessment) => $assessment->rotationRun?->practice_domain_id ?? 'unknown');
-    $runGroups = $runs?->getCollection()->groupBy(fn ($run) => $run->practice_domain_id ?? 'unknown');
+    $assessmentGroups = $assessments?->getCollection()->groupBy(fn ($assessment) => $assessment->rotationRun->assessmentVenue());
+    $runGroups = $runs?->getCollection()->groupBy(fn ($run) => $run->assessmentVenue());
     $canRelease = session('active_role') === 'koordinator_kp' && config('my_pkpa.grade_release_enabled');
     $scoreLabels = [
         'not_started' => 'Belum diisi', 'draft' => 'Draf', 'submitted' => 'Terkirim',
@@ -17,7 +17,7 @@
     <x-pkpa.evaluation-nav />
     <section class="min-w-0 rounded-lg border border-slate-200 bg-white">
         <nav aria-label="Nilai Wahana" class="flex flex-wrap gap-x-5 border-b border-slate-200 px-4 sm:px-6">
-            @foreach(['grades' => 'Daftar Nilai', 'prepare' => 'Siapkan Penilaian', 'schemes' => 'Skema & Bobot'] as $key => $label)
+            @foreach(['schemes' => 'Skema & Bobot', 'prepare' => 'Siapkan Penilaian', 'grades' => 'Daftar Nilai'] as $key => $label)
                 <a href="{{ route('management.pkpa-assessments.index', array_replace($filters, ['tab' => $key === 'grades' ? null : $key, 'q' => $key === 'schemes' ? null : ($filters['q'] ?? null)])) }}" @if($key === $tab) aria-current="page" @endif
                    class="inline-flex min-h-11 items-center border-b-2 text-sm font-semibold {{ $key === $tab ? 'border-cyan-700 text-cyan-800' : 'border-transparent text-slate-600 hover:text-cyan-800' }}">{{ $label }}</a>
             @endforeach
@@ -127,6 +127,17 @@
             @if($schemes->hasPages())<div class="mt-4">{{ $schemes->links() }}</div>@endif
         </section>
     @elseif($tab === 'grades')
+    @if($pendingVenues->isNotEmpty())
+        <aside class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            <h2 class="font-bold">Formulir belum disiapkan</h2>
+            @foreach($pendingVenues as $label => $missing)
+                <div class="flex flex-wrap items-center justify-between gap-2 py-1">
+                    <span>{{ $label }} · {{ $missing->count() }} rotasi</span>
+                    <a class="inline-flex min-h-10 items-center font-bold text-cyan-900 underline" href="{{ route('management.pkpa-assessments.index', array_replace($filters, ['tab' => 'prepare', 'program_id' => $missing->first()->pkpa_program_id, 'domain_id' => $missing->first()->practice_domain_id])) }}">Periksa &amp; siapkan</a>
+                </div>
+            @endforeach
+        </aside>
+    @endif
     <section class="min-w-0 rounded-lg border border-slate-200 bg-white">
         <header class="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-6">
             <h2 class="text-lg font-bold">Nilai Preseptor dan Pembimbing</h2>
@@ -138,11 +149,8 @@
             @endforeach
         </dl>
         <div class="space-y-6 p-4 sm:px-6">
-            @forelse ($assessmentGroups as $domainAssessments)
-            @php
-                $domain = $domainAssessments->first()?->rotationRun?->practiceDomain;
-            @endphp
-            <x-pkpa.domain-group :name="$domain?->name ?? 'Wahana lainnya'" :code="$domain?->code" :count="$domainAssessments->count()">
+            @forelse ($assessmentGroups as $venue => $domainAssessments)
+            <x-pkpa.domain-group :name="$venue" :code="null" :count="$domainAssessments->count()">
             <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-slate-100 text-sm">
                 <thead class="text-left text-xs uppercase text-slate-500">
@@ -151,8 +159,9 @@
                 <tbody class="divide-y divide-slate-100">
                     @foreach ($domainAssessments as $assessment)
                         @php
-                            $fieldScore = $assessment->componentScores->first(fn ($score) => $score->assessor?->assessor_type === 'field_supervisor');
-                            $internalScore = $assessment->componentScores->first(fn ($score) => $score->assessor?->assessor_type === 'internal_supervisor');
+                            $activeScores = $assessment->componentScores->reject(fn ($score) => $score->assessor?->status === 'replaced');
+                            $fieldScore = $activeScores->first(fn ($score) => $score->assessor?->assessor_type === 'field_supervisor');
+                            $internalScore = $activeScores->first(fn ($score) => $score->assessor?->assessor_type === 'internal_supervisor');
                             $separate = $assessment->scheme?->usesSeparateAssessorResults();
                             $state = match (true) {
                                 $assessment->gradeResult?->result_status === 'released' => 'Dirilis',
@@ -174,7 +183,7 @@
                             <td class="px-3 py-3">{{ $assessment->gradeResult?->final_score ?? '-' }}</td>
                             <td class="px-3 py-3">
                                 <div class="flex flex-wrap gap-2">
-                                    @foreach($assessment->componentScores->filter(fn ($score) => in_array($score->assessor?->assessor_type, ['field_supervisor', 'internal_supervisor'])) as $manualScore)
+                                    @foreach($activeScores->filter(fn ($score) => in_array($score->assessor?->assessor_type, ['field_supervisor', 'internal_supervisor'])) as $manualScore)
                                         <a href="{{ route('management.pkpa-assessments.scores.show', ['score' => $manualScore, 'page' => $assessments->currentPage()] + array_intersect_key($filters, array_flip(['program_id', 'domain_id', 'q']))) }}" class="rounded-lg border border-cyan-200 p-2 text-xs font-bold text-cyan-800">{{ in_array($manualScore->status, ['submitted', 'approved', 'locked']) ? 'Lihat' : 'Isi' }} {{ $manualScore->assessor->assessor_type === 'field_supervisor' ? 'Nilai Preseptor' : 'Nilai Pembimbing' }}</a>
                                     @endforeach
                                     @if(! $separate && ! $assessment->gradeResult && $assessment->completion_status === 'complete' && session('active_role') === 'koordinator_kp')
@@ -200,7 +209,7 @@
     </section>
 
     @else
-    <details class="rounded-lg border border-slate-200 bg-white p-4 sm:px-6">
+    <details open class="rounded-lg border border-slate-200 bg-white p-4 sm:px-6">
         <summary class="cursor-pointer font-bold">Siapkan Penilaian Sekaligus</summary>
         <ul class="mt-3 divide-y divide-slate-200">
             @forelse($programDomains->filter(fn ($domain) => $domain->activeAssessmentScheme) as $domain)
@@ -219,11 +228,8 @@
     <section class="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:px-6">
         <h2 class="text-lg font-bold">Rotasi Tanpa Formulir Nilai</h2>
         <div class="mt-4 space-y-8">
-            @forelse ($runGroups as $domainRuns)
-            @php
-                $domain = $domainRuns->first()?->practiceDomain;
-            @endphp
-            <x-pkpa.domain-group :name="$domain?->name ?? 'Wahana lainnya'" :code="$domain?->code" :count="$domainRuns->count()">
+            @forelse ($runGroups as $venue => $domainRuns)
+            <x-pkpa.domain-group :name="$venue" :code="null" :count="$domainRuns->count()">
             <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             @foreach ($domainRuns as $run)
                 <div class="rounded-2xl border border-slate-100 p-4">

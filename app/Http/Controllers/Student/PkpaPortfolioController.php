@@ -49,7 +49,7 @@ class PkpaPortfolioController extends Controller
                     })
                     ->exists();
         });
-        $items = $supportedRuns->map(fn ($run) => $this->portfolios->ensureForRun($run, $request->user()));
+        $items = $supportedRuns->map(fn ($run) => $this->portfolios->ensureForRun($run, $request->user())->setRelation('rotationRun', $run));
 
         return view('student.pkpa-portfolios.index', [
             'portfolios' => $items,

@@ -13,7 +13,8 @@ class PkpaCompreInternalController extends Controller
     {
         return view('internal-supervisor.pkpa-compre.index', [
             'scores' => PkpaCompreExternalScore::whereHas('compreSession', fn ($q) => $q->verified())->where('assessor_user_id', $request->user()->id)
-                ->with('compreSession')->latest('id')->paginate(20),
+                ->when($request->session()->get('active_role') !== 'pembimbing_dalam', fn ($q) => $q->where('panel_slot', '!=', 'chair'))
+                ->with('compreSession')->get()->sortBy('compreSession.starts_at'),
         ]);
     }
 

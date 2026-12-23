@@ -1,46 +1,36 @@
 @extends('layouts.app')
-
-@section('title', 'Nilai PKPA')
-
+@section('title', 'Nilai per Wahana')
+@section('page_title', 'Nilai per Wahana')
 @section('content')
-@php
-    $releaseGroups = $releases->groupBy(
-        fn ($release) => $release->gradeResult?->rotationRun?->practice_domain_id ?? 'unknown'
-    );
-@endphp
-<div class="space-y-6">
-    <div class="rounded-3xl border border-sky-100 bg-white p-6 shadow-sm">
-        <p class="text-sm font-bold uppercase tracking-wide text-cyan-700">Portal Nilai PKPA</p>
-        <h1 class="mt-2 text-3xl font-black text-slate-950">Nilai Wahana PKPA</h1>
-        <p class="mt-2 max-w-3xl text-sm text-slate-600">Nilai ini merupakan hasil penilaian untuk satu wahana PKPA dan belum merupakan nilai akhir keseluruhan Program PKPA.</p>
-    </div>
-    <div class="space-y-8">
-        @forelse ($releaseGroups as $domainReleases)
-        @php
-            $domain = $domainReleases->first()?->gradeResult?->rotationRun?->practiceDomain;
-        @endphp
-        <x-pkpa.domain-group :name="$domain?->name ?? 'Wahana lainnya'" :code="$domain?->code" :count="$domainReleases->count()">
-        <div class="overflow-x-auto rounded-3xl border border-slate-100 bg-white shadow-sm">
-        <table class="min-w-full divide-y divide-slate-100 text-sm">
-            <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                <tr><th class="px-4 py-3">Tempat</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Nilai</th><th class="px-4 py-3">Tanggal</th></tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                @foreach ($domainReleases as $release)
-                    <tr>
-                        <td class="px-4 py-3 font-bold text-slate-900">{{ $release->gradeResult?->rotationRun?->practiceSite?->name }}</td>
-                        <td class="px-4 py-3">Dirilis</td>
-                        <td class="px-4 py-3 text-right font-black">{{ $release->gradeResult?->final_score }} / {{ $release->gradeResult?->maximum_score }}</td>
-                        <td class="px-4 py-3">{{ $release->released_at?->translatedFormat('d M Y') }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
+<section class="rounded-lg border border-slate-200 bg-white">
+    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-4 sm:px-6">
+        <div>
+            <h2 class="text-lg font-bold">Nilai Wahana PKPA</h2>
+            <p class="text-sm text-slate-600">Nilai per wahana belum merupakan nilai akhir keseluruhan Program PKPA.</p>
         </div>
-        </x-pkpa.domain-group>
+        <span class="text-sm font-semibold text-slate-600">{{ $releases->count() }} dari {{ $runs->count() }} rotasi sudah dirilis</span>
+    </header>
+    <div class="divide-y divide-slate-200">
+        @forelse($runs as $run)
+            @php($release = $releases->get($run->id))
+            <article class="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6">
+                <div class="min-w-0 break-words">
+                    <h3 class="font-bold text-slate-950">{{ $run->assessmentVenue() }}</h3>
+                    <p class="text-sm text-slate-700">{{ $run->practiceSite?->name }}</p>
+                    <p class="mt-1 text-xs text-slate-600">{{ $run->scheduled_start_date?->format('d/m/Y') }} - {{ $run->scheduled_end_date?->format('d/m/Y') }}</p>
+                </div>
+                @if($release)
+                    <div class="sm:text-right">
+                        <p class="text-lg font-bold tabular-nums text-emerald-800">{{ $release->student_visible_snapshot['final_score'] ?? $release->gradeResult->final_score }} / {{ (float) ($release->student_visible_snapshot['maximum_score'] ?? $release->gradeResult->maximum_score) }}</p>
+                        <p class="text-xs text-slate-600">Dirilis {{ $release->released_at?->locale('id')->translatedFormat('d M Y') }}</p>
+                    </div>
+                @else
+                    <span class="rounded-md bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-600">Belum dirilis</span>
+                @endif
+            </article>
         @empty
-            <div class="rounded-3xl border border-slate-100 bg-white p-6 text-sm text-slate-500">Belum ada nilai wahana yang dirilis.</div>
+            <p class="p-4 text-sm text-slate-600">Belum ada rotasi PKPA.</p>
         @endforelse
     </div>
-</div>
+</section>
 @endsection

@@ -155,16 +155,17 @@ class PkpaRotationAssessmentService
 
     public function refreshCompletion(PkpaRotationAssessment $assessment, ?User $actor = null): PkpaRotationAssessment
     {
-        $assessment->loadMissing(['componentScores.component', 'assessors', 'rotationRun.academicReadinessReviews']);
+        $assessment->loadMissing(['componentScores.component', 'componentScores.assessor', 'scheme', 'rotationRun.academicReadinessReviews']);
         $latestReadiness = $assessment->rotationRun->academicReadinessReviews->sortByDesc('reviewed_at')->first();
-        $requiredScores = $assessment->componentScores->filter(fn ($score) => $score->component?->is_required);
+        $activeScores = $assessment->componentScores->reject(fn ($score) => $score->assessor?->status === 'replaced');
+        $requiredScores = $activeScores->filter(fn ($score) => $score->component?->is_required);
         $missing = $requiredScores->filter(fn ($score) => ! in_array($score->status, ['submitted', 'approved', 'locked'], true))->count();
         $status = 'incomplete';
-        if ($latestReadiness?->status !== 'ready_for_assessment') {
+        if ($assessment->scheme?->require_academic_readiness && $latestReadiness?->status !== 'ready_for_assessment') {
             $status = 'blocked';
         } elseif ($missing === 0 && $requiredScores->isNotEmpty()) {
             $status = 'complete';
-        } elseif ($assessment->componentScores->whereIn('status', ['draft', 'submitted'])->isNotEmpty()) {
+        } elseif ($activeScores->whereIn('status', ['draft', 'submitted'])->isNotEmpty()) {
             $status = 'partially_complete';
         }
         $assessment->update(['completion_status' => $status, 'updated_by_core_user_id' => $actor?->core_user_id]);

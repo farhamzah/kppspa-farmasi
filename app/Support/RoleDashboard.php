@@ -53,6 +53,7 @@ class RoleDashboard
         'Pelaksanaan PKPA',
         'Portofolio PKPA',
         'Nilai Wahana',
+        'Sidang Komprehensif',
         'Rekap & Laporan',
     ];
 
@@ -82,24 +83,36 @@ class RoleDashboard
             'label' => 'Pembimbing Dalam',
             'route' => 'pembimbing-dalam.dashboard',
             'path' => '/pembimbing-dalam/dashboard',
-            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Review Laporan Akhir', 'Penilaian Mahasiswa', 'Jadwal Ujian', 'Penilaian Komprehensif'],
-            'features' => ['Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Review Laporan Akhir', 'Penilaian Mahasiswa', 'Jadwal Ujian'],
+            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Penilaian Mahasiswa', 'Penilaian Komprehensif', 'Review Laporan Akhir', 'Jadwal Ujian'],
+            'features' => ['Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Penilaian Mahasiswa', 'Penilaian Komprehensif'],
         ],
         'pembimbing_lapangan' => [
             'label' => 'Preseptor',
             'route' => 'pembimbing-lapangan.dashboard',
             'path' => '/pembimbing-lapangan/dashboard',
-            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Mahasiswa', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Review Laporan Akhir', 'Penilaian Mahasiswa'],
-            'features' => ['Jadwal Mahasiswa', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Review Laporan Akhir', 'Penilaian Mahasiswa'],
+            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Mahasiswa', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Penilaian Mahasiswa', 'Review Laporan Akhir'],
+            'features' => ['Jadwal Mahasiswa', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Penilaian Mahasiswa'],
         ],
         'penguji' => [
             'label' => 'Penguji',
             'route' => 'penguji.dashboard',
             'path' => '/penguji/dashboard',
-            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Ujian', 'Penilaian Ujian', 'Penilaian Komprehensif'],
-            'features' => ['Jadwal Ujian', 'Detail Mahasiswa Ujian', 'Penilaian Ujian'],
+            'menu' => ['Dashboard', 'Profil Saya', 'Penilaian Komprehensif', 'Jadwal Ujian', 'Penilaian Ujian'],
+            'features' => ['Penilaian Komprehensif'],
         ],
     ];
+
+    public static function menuLabel(string $item): string
+    {
+        return match ($item) {
+            'Penilaian Mahasiswa', 'Nilai PKPA' => 'Nilai per Wahana',
+            'Penilaian Komprehensif', 'Ujian' => 'Sidang Komprehensif',
+            'Review Portofolio' => 'Portofolio per Wahana',
+            'Review Laporan Akhir' => 'Laporan Akhir',
+            'Kelompok PKPA' => 'Kelompok Opsional',
+            default => $item,
+        };
+    }
 
     public static function routeFor(string $role): string
     {

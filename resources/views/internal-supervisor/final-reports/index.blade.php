@@ -1,10 +1,14 @@
 @extends('layouts.app')
 
 @section('title','Pemeriksaan Laporan - '.config('app.name'))
-@section('page_title','Pemeriksaan Laporan')
+@section('page_title','Laporan Akhir Alur Lama')
 
 @section('content')
 <div class="si-page">
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-200 bg-white p-4 text-sm">
+        <span>Laporan akhir alur lama terpisah dari portofolio per wahana.</span>
+        <a href="{{ route('internal-supervisor.pkpa-portfolios.index') }}" class="font-bold text-cyan-800 underline">Buka Portofolio per Wahana</a>
+    </div>
     <section class="si-card p-5">
         <form method="GET" class="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px_auto]">
             <input name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Cari nama/NIM" class="si-input mt-0">

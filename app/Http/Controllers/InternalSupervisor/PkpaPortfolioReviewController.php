@@ -21,7 +21,7 @@ class PkpaPortfolioReviewController extends Controller
             ->forSupervisor('internal', $request->user()->core_user_id)
             ->whereNull('cancelled_at')
             ->when($request->filled('domain'), fn ($q) => $q->where('practice_domain_id', $request->integer('domain')))
-            ->with(['practiceDomain', 'practiceSite', 'enrollment', 'currentPortfolio.practiceDomain'])
+            ->with(['practiceDomain', 'practiceDomainOption', 'practiceSite.practiceDomainOption', 'enrollment', 'currentPortfolio.practiceDomain'])
             ->latest('scheduled_start_date')
             ->get();
 
@@ -29,7 +29,8 @@ class PkpaPortfolioReviewController extends Controller
             $search = mb_strtolower(trim($request->string('q')->toString()));
             $runs = $runs->filter(fn ($run) => str_contains(mb_strtolower($run->studentDisplayName().' '.$run->studentDisplaySecondary().' '.$run->practiceSite?->name), $search));
         }
-        if ($request->query('status', config('my_pkpa.preceptor_document_validation_enabled') ? 'all' : 'ready') === 'ready') {
+        $status = $request->query('status', config('my_pkpa.preceptor_document_validation_enabled') ? 'all' : 'ready');
+        if ($status === 'ready') {
             $runs = $runs->filter(fn ($run) => in_array($run->currentPortfolio?->status, PkpaRotationPortfolio::internalReviewStatuses(), true));
         }
 
@@ -40,7 +41,7 @@ class PkpaPortfolioReviewController extends Controller
         );
         $runs = $pagination->getCollection();
 
-        return view('internal-supervisor.pkpa-portfolios.index', compact('runs', 'pagination'));
+        return view('internal-supervisor.pkpa-portfolios.index', compact('runs', 'pagination', 'status'));
     }
 
     public function show(Request $request, PkpaRotationPortfolio $portfolio)

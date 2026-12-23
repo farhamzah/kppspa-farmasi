@@ -540,6 +540,67 @@ class Tahap08PkpaAssessmentTest extends TestCase
         return $service->activate($scheme, $this->koordinator);
     }
 
+    public function test_unprepared_puskesmas_is_visible_without_creating_or_releasing_a_grade(): void
+    {
+        $this->withoutVite();
+        $fixture = $this->runtimeFixture('PEM', 'PUSKESMAS');
+        $this->activeScheme($fixture['programDomain']);
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get(route('internal-supervisor.pkpa-assessments.index'))->assertOk()
+            ->assertSee('Puskesmas')->assertSee('Formulir belum disiapkan koordinator')->assertDontSee('name="raw_score"', false);
+        foreach (['admin' => $this->admin, 'koordinator_kp' => $this->koordinator] as $role => $actor) {
+            $this->actingAs($actor)->withSession(['active_role' => $role])
+                ->get(route('management.pkpa-assessments.index'))->assertOk()->assertSee('Puskesmas')->assertSee('Formulir belum disiapkan');
+        }
+        $this->assertNull($fixture['run']->fresh()->rotationAssessment);
+        $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($fixture['run'], $this->admin);
+        $score = $assessment->componentScores()->whereHas('assessor', fn ($q) => $q->where('assessor_type', 'internal_supervisor'))->firstOrFail();
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get(route('internal-supervisor.pkpa-assessments.index'))->assertOk()->assertSee('Ketepatan penyusunan SOAP')->assertSee('25 butir');
+        $payload = $this->guidePayload($score, 4);
+        $this->post(route('internal-supervisor.pkpa-assessments.scores.submit', $score), $payload)->assertSessionHasNoErrors();
+        $this->assertSame('80.0000', $score->fresh()->raw_score);
+        $this->get(route('internal-supervisor.pkpa-assessments.index'))->assertOk()->assertSee('Terkirim dan terkunci')->assertDontSee('data-score-submit', false);
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
+            ->get(route('student.pkpa-grades.index'))->assertOk()->assertSee('Puskesmas')->assertSee('Belum dirilis')->assertDontSee('80,00');
+    }
+
+    public function test_manual_pbf_finalizes_current_input_and_rejects_stale_form(): void
+    {
+        $fixture = $this->runtimeFixture('PBF');
+        $this->activeScheme($fixture['programDomain']);
+        $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($fixture['run'], $this->admin);
+        $score = $assessment->componentScores()->whereHas('assessor', fn ($q) => $q->where('assessor_type', 'internal_supervisor'))->firstOrFail();
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get(route('internal-supervisor.pkpa-assessments.index'))->assertOk()->assertSee('Nilai total manual');
+        $this->post(route('internal-supervisor.pkpa-assessments.scores.save', $score), ['raw_score' => 72, 'score_version' => $score->row_version])->assertSessionHasNoErrors();
+        $url = route('internal-supervisor.pkpa-assessments.scores.submit', $score);
+        $this->post($url, ['raw_score' => 83, 'score_version' => $score->row_version])->assertSessionHasErrors('score');
+        $this->assertSame('72.0000', $score->fresh()->raw_score);
+        $this->post($url, ['raw_score' => 83, 'score_version' => $score->fresh()->row_version])->assertSessionHasNoErrors();
+        $this->assertSame('83.0000', $score->fresh()->raw_score);
+        $this->assertSame('submitted', $score->fresh()->status);
+    }
+
+    public function test_supervisor_rubrics_match_the_guide_and_keep_previous_manual_drafts(): void
+    {
+        foreach (['APT' => [35, 30, 20, 15], 'PKM' => [25, 25, 20, 20, 10], 'RS' => [25, 25, 20, 20, 10],
+            'DINKES' => [40, 25, 10, 15, 10], 'LOKAPOM' => [10, 15, 20, 20, 20, 15], 'IND' => [20, 15, 20, 15, 15, 15]] as $key => $weights) {
+            $sections = \App\Support\PkpaSupervisorRubric::sections($key);
+            $this->assertEquals($weights, array_column($sections, 'weight'));
+            $criteria = collect($sections)->flatMap(fn ($section) => $section['criteria']);
+            $this->assertCount($criteria->count(), $criteria->unique('code'));
+        }
+        $fixture = $this->runtimeFixture('PEM', 'PUSKESMAS');
+        $this->activeScheme($fixture['programDomain']);
+        $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($fixture['run'], $this->admin);
+        $score = $assessment->componentScores()->whereHas('assessor', fn ($q) => $q->where('assessor_type', 'internal_supervisor'))->firstOrFail();
+        $score->update(['status' => 'draft', 'raw_score' => 0, 'comments' => 'Catatan lama']);
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get(route('internal-supervisor.pkpa-assessments.index'))->assertOk()->assertSee('Catatan lama')->assertDontSee('Ketepatan penyusunan SOAP');
+        $this->assertSame('0.0000', $score->fresh()->raw_score);
+    }
+
     private function runtimeFixture(string $domainCode = 'APT', ?string $optionCode = null): array
     {
         $program = app(PkpaProgramService::class)->create([

@@ -48,13 +48,13 @@ class PkpaPreceptorAssessment
         $key = self::keyFor($score->assessment->rotationRun);
 
         return $key !== null && ($score->assessor?->assessor_type === 'field_supervisor'
-            || ($key === 'APT' && $score->assessor?->assessor_type === 'internal_supervisor'));
+            || ($score->assessor?->assessor_type === 'internal_supervisor' && PkpaSupervisorRubric::supports($score, $key)));
     }
 
     public static function sectionsFor(PkpaRotationComponentScore $score): array
     {
         if ($score->assessor?->assessor_type === 'internal_supervisor') {
-            return PkpaApotekAssessment::sections('internal_supervisor');
+            return PkpaSupervisorRubric::sections(self::keyFor($score->assessment->rotationRun));
         }
 
         return self::sections(self::keyFor($score->assessment->rotationRun));
