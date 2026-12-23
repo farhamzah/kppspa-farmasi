@@ -18,7 +18,11 @@ class CheckRole
             ->values()
             ->all();
 
-        if (! in_array($activeRole, $allowedRoles, true) || ! $request->user()?->hasRole($activeRole)) {
+        $panelAccess = $activeRole === 'penguji'
+            && $request->routeIs('penguji.dashboard', 'pkpa-compre.internal.*')
+            && $request->attributes->get('available_roles')?->contains('name', 'penguji');
+
+        if (! in_array($activeRole, $allowedRoles, true) || (! $panelAccess && ! $request->user()?->hasRole($activeRole))) {
             abort(403, 'Anda tidak memiliki akses ke dashboard ini.');
         }
 

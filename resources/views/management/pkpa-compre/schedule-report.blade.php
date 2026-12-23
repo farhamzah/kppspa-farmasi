@@ -24,7 +24,7 @@
         thead { display: table-header-group; }
         tr { break-inside: avoid; }
         th:first-child, td:first-child { text-align: right; }
-        th:first-child, td:nth-child(2), td:nth-child(3), td:nth-child(6) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+        th:first-child, td:nth-child(3), td:nth-child(6) { white-space: nowrap; font-variant-numeric: tabular-nums; }
         .draft { color: #92400e; font-weight: bold; }
         @media print {
             body { margin: 0; }

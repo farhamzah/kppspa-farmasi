@@ -27,11 +27,13 @@ class EnsureRoleSelected
 
         $activeRole = $request->session()->get('active_role');
 
-        if (! $activeRole || ! $user->hasRole($activeRole)) {
+        $available = $user->activeRoles();
+        $request->attributes->set('available_roles', $available);
+        if (! $activeRole || ! $available->contains('name', $activeRole)) {
             $request->session()->forget('active_role');
 
-            if ($user->roles->count() === 1) {
-                $request->session()->put('active_role', $user->roles->first()->name);
+            if ($available->count() === 1) {
+                $request->session()->put('active_role', $available->first()->name);
 
                 return $next($request);
             }

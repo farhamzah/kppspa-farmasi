@@ -12,7 +12,7 @@
         @foreach($portfolioPdfs as $code => $pdf)
             <a href="{{ route($portfolioRoute, ['score' => $score, 'document' => $pdf]) }}" target="_blank" rel="noopener noreferrer"
                class="inline-flex min-h-11 items-center gap-2 rounded-md border border-cyan-200 bg-cyan-50 px-3 text-sm font-semibold text-cyan-900 hover:bg-cyan-100">
-                {{ \App\Support\PkpaComprePolicy::DOMAINS[$code] }}
+                {{ (\App\Support\PkpaComprePolicy::DOMAINS + \App\Support\PkpaComprePolicy::SECOND_DOMAINS)[$code] }}
                 <span class="text-xs font-normal">v{{ $pdf->version_number }}</span>
                 <span aria-hidden="true">&nearr;</span><span class="sr-only">Buka PDF di tab baru</span>
             </a>

@@ -26,7 +26,7 @@ class PkpaCompreExternalService
             }
             $linkToken = Str::random(64);
             $link = PkpaCompreExaminerLink::create(collect($data)->only([
-                'pkpa_program_id', 'exam_label', 'exam_date', 'examiner_name', 'institution', 'contact', 'expires_at',
+                'pkpa_program_id', 'stage', 'exam_label', 'exam_date', 'examiner_name', 'institution', 'contact', 'expires_at',
             ])->all() + ['token_hash' => hash('sha256', $linkToken), 'created_by' => $actor->id]);
             foreach ($students as $student) {
                 $link->scores()->create([

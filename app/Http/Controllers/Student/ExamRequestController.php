@@ -19,11 +19,18 @@ class ExamRequestController extends Controller
     {
         $assignment = $this->activeAssignment();
         $coreId = request()->user()->core_user_id;
-        $compreRuns = PkpaRotationRun::query()->forStudent($coreId)->forCompreDocuments()
+        $compreRuns = PkpaRotationRun::query()->forStudent($coreId)
+            ->where(fn ($q) => $q->where(fn ($first) => $first->forCompreDocuments())
+                ->orWhere(fn ($second) => $second->forCompreDocuments('II')))
             ->whereHas('enrollment', fn ($q) => $q->whereIn('status', ['active', 'completed']))
-            ->with('practiceDomain', 'program', 'rotationReport.currentVersion')->orderBy('id')->get()
+            ->with('practiceDomain', 'program', 'rotationReport.currentVersion', 'currentPortfolio.latestSignedDocument')->orderBy('id')->get()
             ->groupBy('pkpa_enrollment_id');
-        $pilotRuns = $compreRuns->filter(fn ($runs) => $runs->first()->program->code === PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM);
+        $secondRuns = $compreRuns->map(fn ($runs) => $runs->filter(fn ($run) => isset(PkpaComprePolicy::SECOND_DOMAINS[$run->compreVenueCode()])))
+            ->filter(fn ($runs) => $runs->isNotEmpty());
+        $firstRuns = $compreRuns->map(fn ($runs) => $runs->filter(fn ($run) => isset(PkpaComprePolicy::DOMAINS[$run->compreVenueCode()])))
+            ->filter(fn ($runs) => $runs->isNotEmpty());
+        $secondReports = $secondRuns->map(fn ($runs) => $readiness->secondStageScans($runs)->all());
+        $pilotRuns = $firstRuns->filter(fn ($runs) => $runs->first()->program->code === PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM);
         $pilotReports = collect();
         if ($pilotRuns->isNotEmpty()) {
             $scans = $readiness->scansByEnrollment($pilotRuns->first()->first()->program, $pilotRuns->keys());
@@ -36,6 +43,7 @@ class ExamRequestController extends Controller
         return view('student.exams.index', [
             'compreRuns' => $compreRuns,
             'pilotReports' => $pilotReports,
+            'stageDocuments' => ['I' => [$firstRuns, $pilotReports], 'II' => [$secondRuns, $secondReports]],
             'compreSessions' => filled($coreId) ? PkpaCompreSession::query()->verified()
                 ->whereHas('enrollment', fn ($q) => $q->where('core_user_id', $coreId)
                     ->whereNull('deleted_at')->whereIn('status', ['active', 'completed']))

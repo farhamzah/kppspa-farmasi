@@ -43,10 +43,11 @@ class RoleDashboardTest extends TestCase
             'Portofolio PKPA',
             'Nilai Wahana',
             'Sidang Komprehensif',
+            'Rekap Nilai',
             'Penyelesaian PKPA',
             'Dokumen PKPA',
             'Rekap & Laporan',
-            'Ujian & Nilai Alur Lama',
+            ...($role === 'admin' ? ['Ujian & Nilai Alur Lama'] : []),
         ], $menu);
 
         $this->assertEmpty(array_intersect($menu, [

@@ -150,10 +150,15 @@ class PkpaRotationRun extends Model
         return $this->hasOne(PkpaRotationReport::class, 'pkpa_rotation_run_id');
     }
 
-    public function scopeForCompreDocuments(Builder $query): Builder
+    public function scopeForCompreDocuments(Builder $query, string $stage = 'I'): Builder
     {
         return $query->whereNull('cancelled_at')->whereNotIn('status', ['cancelled', 'superseded'])
-            ->where(function (Builder $q) {
+            ->where(function (Builder $q) use ($stage) {
+                if ($stage === 'II') {
+                    $q->whereHas('practiceDomain', fn ($q) => $q->whereIn('code', ['RS', 'IND']));
+
+                    return;
+                }
                 $q->whereHas('practiceDomain', fn ($q) => $q->whereIn('code', ['APT', 'PBF', 'PKM', 'PUSKESMAS']))
                     ->orWhereHas('practiceDomainOption', fn ($q) => $q->where('code', 'PUSKESMAS'));
             });
@@ -164,6 +169,8 @@ class PkpaRotationRun extends Model
         return match ($this->practiceDomain?->code) {
             'APT' => 'APT',
             'PBF' => 'PBF',
+            'RS' => 'RS',
+            'IND' => 'IND',
             default => 'PKM',
         };
     }

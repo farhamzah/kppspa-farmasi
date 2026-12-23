@@ -38,12 +38,20 @@
                 </a>
             @endforeach
         </nav>
-        <form method="GET" class="grid items-end gap-3 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,0.75fr)_auto]">
+        <form method="GET" class="grid items-end gap-3 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,1.35fr)_minmax(0,0.75fr)_auto]">
             @if($currentStatus !== 'all')<input type="hidden" name="status" value="{{ $currentStatus }}">@endif
             <label class="min-w-0 text-sm font-semibold">Program
                 <select name="program_id" class="si-input min-h-11">
                     <option value="">Semua program</option>
                     @foreach($programs as $program)<option value="{{ $program->id }}" @selected($programId === $program->id)>{{ $program->code }}</option>@endforeach
+                </select>
+            </label>
+            <label class="min-w-0 text-sm font-semibold">Tahap
+                <select name="stage" class="si-input min-h-11">
+                    <option value="">Semua tahap</option>
+                    @foreach(['I', 'II'] as $stage)
+                        <option value="{{ $stage }}" @selected(($filters['stage'] ?? '') === $stage)>Sidang {{ $stage }}</option>
+                    @endforeach
                 </select>
             </label>
             <label class="min-w-0 text-sm font-semibold">Cari mahasiswa
@@ -60,7 +68,7 @@
             </div>
         </form>
 
-        @if($progress->isNotEmpty() && $currentStatus !== 'verified')
+        @if($sessions->contains(fn ($item) => $item->stage === 'I' && $progress->has($item->id)) && $currentStatus !== 'verified')
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6">
                 <div>
                     <p class="text-sm font-bold">{{ $readyIds->count() }} siap diajukan di halaman ini</p>
@@ -90,6 +98,7 @@
                                 $reports === null => 'Draf / '.$confirmed.' dari '.$totalChecks,
                                 $reports['ready'] => 'Siap Diajukan',
                                 ! empty($reports['missing']) => 'Laporan Belum Lengkap',
+                                $session->stage === 'II' && ! $reports['blocker'] => 'Konfirmasi Rubrik',
                                 default => 'Tertahan',
                             };
                             $final = $session->internalScores->where('status', 'submitted')->count() + (int) ($session->externalScore->status === 'submitted');
@@ -98,7 +107,7 @@
                         <li class="grid min-w-0 grid-cols-1 items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,0.85fr)_minmax(0,0.65fr)_auto]">
                             <div class="min-w-0">
                                 <p class="break-words text-sm font-bold">{{ $session->externalScore->student_name_snapshot }}</p>
-                                <p class="break-all text-xs text-slate-600">{{ $session->externalScore->student_number_snapshot }}</p>
+                                <p class="break-all text-xs text-slate-600">Tahap {{ $session->stage }} · {{ $session->externalScore->student_number_snapshot }}</p>
                             </div>
                             <div class="min-w-0">
                                 <p class="text-sm font-semibold tabular-nums">{{ $session->starts_at->format('H:i') }}–{{ $session->ends_at->format('H:i') }} WIB</p>
@@ -109,7 +118,7 @@
                                     {{ $rowStatus }}
                                 </p>
                                 @if($reports !== null)
-                                    <p class="mt-1 text-xs text-slate-600">{{ count($reports['uploaded']) }}/3 laporan
+                                    <p class="mt-1 text-xs text-slate-600">{{ count($reports['uploaded']) }}/{{ count(\App\Support\PkpaComprePolicy::domains($session->stage)) }} laporan
                                         @if($reports['missing']) · Kurang: {{ implode(', ', $reports['missing']) }}@endif
                                     </p>
                                 @endif
@@ -142,7 +151,7 @@
                     <label class="min-w-0 text-sm font-semibold">Mahasiswa dan penguji eksternal
                         <select name="external_score_id" required class="si-input">
                             <option value="">Pilih penugasan eksternal</option>
-                            @foreach($externalScores as $score)<option value="{{ $score->id }}" @selected(old('external_score_id') == $score->id)>{{ $score->student_name_snapshot }} ({{ $score->student_number_snapshot }}) / {{ $score->examinerLink->examiner_name }} / {{ $score->examinerLink->exam_date->format('d/m/Y') }}</option>@endforeach
+                            @foreach($externalScores as $score)<option value="{{ $score->id }}" @selected(old('external_score_id') == $score->id)>Tahap {{ $score->examinerLink->stage }} / {{ $score->student_name_snapshot }} ({{ $score->student_number_snapshot }}) / {{ $score->examinerLink->examiner_name }} / {{ $score->examinerLink->exam_date->format('d/m/Y') }}</option>@endforeach
                         </select>
                     </label>
                     @foreach(['internal_one' => 'Penguji internal 1', 'internal_two' => 'Penguji internal 2', 'chair' => 'Ketua Sidang / Pembimbing'] as $field => $label)
@@ -156,7 +165,7 @@
                     <label class="text-sm font-semibold">Mulai sidang (WIB)<input class="si-input" required type="datetime-local" name="starts_at" value="{{ old('starts_at') }}"></label>
                     <label class="text-sm font-semibold">Kode ruang Gedung B<input class="si-input" name="room_number" maxlength="20" pattern="[A-Za-z0-9_-]+" value="{{ old('room_number') }}"></label>
                 </div>
-                <p class="text-sm text-slate-600">Ruang Sidang Gedung B / 90 menit / {{ \App\Support\PkpaComprePolicy::ALL_DOMAINS_LABEL }}</p>
+                <p class="text-sm text-slate-600">Ruang Sidang Gedung B / 90 menit / I: {{ \App\Support\PkpaComprePolicy::ALL_DOMAINS_LABEL }} / II: {{ \App\Support\PkpaComprePolicy::domainLabel('II') }}</p>
                 <button class="rounded-md bg-cyan-700 px-4 py-2 font-bold text-white">Simpan Jadwal Draf</button>
             </form>
         @endif

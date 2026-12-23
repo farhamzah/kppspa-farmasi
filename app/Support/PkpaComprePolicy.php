@@ -12,6 +12,22 @@ class PkpaComprePolicy
 
     public const ALL_DOMAINS_LABEL = 'Apotek, PBF, dan Puskesmas';
 
+    public const SECOND_DOMAINS = ['RS' => 'Rumah Sakit', 'IND' => 'Industri'];
+
+    public static function domains(string $stage): array
+    {
+        return match ($stage) {
+            'I' => self::DOMAINS,
+            'II' => self::SECOND_DOMAINS,
+            default => [],
+        };
+    }
+
+    public static function domainLabel(string $stage): string
+    {
+        return $stage === 'II' ? 'Rumah Sakit dan Industri' : self::ALL_DOMAINS_LABEL;
+    }
+
     public const CHECKS = [
         'ia' => 'Implementation Arrangement (IA) tiga wahana sudah diserahkan',
         'safa' => 'Laporan portofolio per wahana sudah dikumpulkan di MY PKPA',
@@ -23,7 +39,8 @@ class PkpaComprePolicy
 
     public static function usesPortfolioOnly(PkpaCompreSession $session): bool
     {
-        return $session->stage === 'I' && $session->enrollment?->program?->code === self::PORTFOLIO_ONLY_PROGRAM;
+        return $session->stage === 'II' || ($session->stage === 'I'
+            && $session->enrollment?->program?->code === self::PORTFOLIO_ONLY_PROGRAM);
     }
 
     public static function confirmedChecks(PkpaCompreSession $session): array
@@ -45,7 +62,7 @@ class PkpaComprePolicy
         }
 
         if ($session->external_domain === self::ALL_DOMAINS) {
-            return self::slots($session)[$slot].' / '.self::ALL_DOMAINS_LABEL;
+            return self::slots($session)[$slot].' / '.self::domainLabel($session->stage);
         }
 
         return self::DOMAINS[$slot];

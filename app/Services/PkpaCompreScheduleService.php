@@ -26,7 +26,7 @@ class PkpaCompreScheduleService
     public function submitReadyPortfolios(Collection $sessions, User $actor): int
     {
         return $sessions->filter(function (PkpaCompreSession $session) use ($actor) {
-            if (! PkpaComprePolicy::usesPortfolioOnly($session) || isset($session->eligibility_snapshot['verified_at'])) {
+            if ($session->stage !== 'I' || ! PkpaComprePolicy::usesPortfolioOnly($session) || isset($session->eligibility_snapshot['verified_at'])) {
                 return false;
             }
             try {
@@ -70,18 +70,19 @@ class PkpaCompreScheduleService
                 throw ValidationException::withMessages(['starts_at' => 'Jadwal harus pada tanggal tautan, selesai dalam hari yang sama, dan akses penguji harus berlaku hingga sidang selesai.']);
             }
             if (PkpaCompreSession::where('external_score_id', $external->id)->exists()
-                || PkpaCompreSession::where('pkpa_enrollment_id', $enrollment->id)->where('stage', 'I')->exists()) {
-                throw ValidationException::withMessages(['external_score_id' => 'Mahasiswa sudah memiliki jadwal Sidang Komprehensif Tahap I.']);
+                || PkpaCompreSession::where('pkpa_enrollment_id', $enrollment->id)->where('stage', $link->stage)->exists()) {
+                throw ValidationException::withMessages(['external_score_id' => 'Mahasiswa sudah memiliki jadwal Sidang Komprehensif Tahap '.$link->stage.'.']);
             }
             $overlap = PkpaCompreSession::where('starts_at', '<', $end)->where('ends_at', '>', $start);
             if ((clone $overlap)->where(fn ($q) => $q
-                ->whereHas('externalScore.examinerLink', fn ($q) => $q->where(fn ($q) => $q
+                ->where('pkpa_enrollment_id', $enrollment->id)
+                ->orWhereHas('externalScore.examinerLink', fn ($q) => $q->where(fn ($q) => $q
                     ->whereKey($link->id)
                     ->orWhere(fn ($q) => $q
                         ->whereRaw('LOWER(TRIM(examiner_name)) = ?', [mb_strtolower(trim($link->examiner_name))])
                         ->whereRaw('LOWER(TRIM(institution)) = ?', [mb_strtolower(trim($link->institution))]))))
                 ->orWhereHas('internalScores', fn ($q) => $q->whereIn('assessor_user_id', $ids)))->exists()) {
-                throw ValidationException::withMessages(['starts_at' => 'Jadwal bertabrakan dengan penugasan salah satu penilai.']);
+                throw ValidationException::withMessages(['starts_at' => 'Jadwal bertabrakan dengan jadwal mahasiswa atau penilai.']);
             }
             if ((clone $overlap)->where(fn ($q) => $q->where('room', $room)
                 ->when($room === $building, fn ($q) => $q->orWhere('room', 'like', $building.' / %'))
@@ -91,7 +92,7 @@ class PkpaCompreScheduleService
 
             $session = PkpaCompreSession::create([
                 'pkpa_enrollment_id' => $enrollment->id, 'external_score_id' => $external->id,
-                'stage' => 'I', 'external_domain' => PkpaComprePolicy::ALL_DOMAINS, 'starts_at' => $start,
+                'stage' => $link->stage, 'external_domain' => PkpaComprePolicy::ALL_DOMAINS, 'starts_at' => $start,
                 'ends_at' => $end, 'room' => $room, 'created_by' => $actor->id,
                 'eligibility_snapshot' => ['checks' => array_fill_keys(array_keys(PkpaComprePolicy::CHECKS), false)],
             ]);
@@ -120,14 +121,18 @@ class PkpaCompreScheduleService
                 $after = $before ?? [];
                 $after['checks']['ia'] = $ia ?? (bool) ($after['checks']['ia'] ?? false);
                 if (! isset($after['verified_at']) && $submit) {
-                    $blocker = $readiness->blocker($session, $link);
-                    if ($blocker) {
-                        throw ValidationException::withMessages(['schedule' => $blocker]);
+                    $session->externalScore->setRelation('examinerLink', $link);
+                    $progress = $readiness->forSessions(collect([$session]))->get($session->id);
+                    if ($progress['blocker']) {
+                        throw ValidationException::withMessages(['schedule' => $progress['blocker']]);
                     }
-                    $runs = $readiness->runsByEnrollment([$session->pkpa_enrollment_id])->get($session->pkpa_enrollment_id, collect());
-                    $scans = $readiness->scansByEnrollment($session->enrollment->program, collect([$session->pkpa_enrollment_id]))
-                        ->get($session->pkpa_enrollment_id, []);
-                    $missing = array_diff_key(PkpaComprePolicy::DOMAINS, $readiness->uploaded($runs, $scans));
+                    if ($session->stage === 'II') {
+                        if (! in_array($confirmed['same_rubric'] ?? null, ['yes', 'on', 1, '1', true, 'true'], true)) {
+                            throw ValidationException::withMessages(['same_rubric' => 'Konfirmasi rubrik dan bobot Sidang II sebelum pengajuan.']);
+                        }
+                        $after['same_rubric'] = true;
+                    }
+                    $missing = $progress['missing'];
                     if ($missing) {
                         throw ValidationException::withMessages(['reports' => 'Laporan portofolio belum lengkap: '.implode(', ', $missing).'.']);
                     }

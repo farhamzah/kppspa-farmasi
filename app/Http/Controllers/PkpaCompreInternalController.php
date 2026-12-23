@@ -14,7 +14,6 @@ class PkpaCompreInternalController extends Controller
     {
         return view('internal-supervisor.pkpa-compre.index', [
             'scores' => PkpaCompreExternalScore::whereHas('compreSession', fn ($q) => $q->verified())->where('assessor_user_id', $request->user()->id)
-                ->when($request->session()->get('active_role') !== 'pembimbing_dalam', fn ($q) => $q->where('panel_slot', '!=', 'chair'))
                 ->with('compreSession')->get()->sortBy('compreSession.starts_at'),
         ]);
     }
@@ -57,6 +56,5 @@ class PkpaCompreInternalController extends Controller
     {
         abort_unless((int) $score->assessor_user_id === (int) $request->user()->id
             && $score->compreSession()->verified()->exists(), 404);
-        abort_if($score->panel_slot === 'chair' && $request->session()->get('active_role') !== 'pembimbing_dalam', 403);
     }
 }

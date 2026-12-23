@@ -17,7 +17,7 @@
     $currentUser = auth()->user();
     $roleLabel = $currentUser?->displayRoleLabel($activeRole) ?? \App\Support\RoleDashboard::labelFor($activeRole);
     $topbarRoleLabel = $currentUser?->displayRoleLabel($activeRole) ?? $roleLabel;
-    $ownedRoles = $currentUser?->roles ?? collect();
+    $ownedRoles = request()->attributes->get('available_roles') ?? $currentUser?->roles ?? collect();
     $currentUserDisplayName = $currentUser ? user_display_name($currentUser, $activeRole) : '';
 @endphp
 <div class="min-h-screen overflow-x-hidden bg-[radial-gradient(circle_at_top_left,rgba(14,165,233,0.16),transparent_32%),radial-gradient(circle_at_80%_12%,rgba(20,184,166,0.14),transparent_28%),linear-gradient(135deg,#f8fdff,#eef9fb_45%,#f4f9fc)] lg:flex">
@@ -127,6 +127,7 @@
                     'Nilai' => 'Evaluasi',
                     'Nilai Wahana' => 'Evaluasi',
                     'Sidang Komprehensif' => 'Evaluasi',
+                    'Rekap Nilai' => 'Evaluasi',
                     'Penyelesaian PKPA' => 'Evaluasi',
                     'Ujian & Nilai Alur Lama' => 'Data Alur Lama',
                     'Hasil Akhir PKPA' => 'Pelaporan & Akhir',
@@ -150,6 +151,7 @@
                         'Program PKPA' => 'management.pkpa-programs.index',
                         'Penguji Komprehensif' => 'management.pkpa-compre.index',
                         'Nilai Wahana' => 'management.pkpa-assessments.index',
+                        'Rekap Nilai' => 'management.pkpa-evaluation.index',
                         'Sidang Komprehensif' => 'management.pkpa-compre.sessions.index',
                         'Ujian & Nilai Alur Lama' => 'management.exam-requests.index',
                         'Penilaian Komprehensif' => 'pkpa-compre.internal.index',
@@ -265,7 +267,7 @@
                     $activeMap = [
                         'Dashboard' => [$roleData['route'] ?? 'dashboard'],
                         'Profil Saya' => ['profile.show', 'profile.edit'],
-                        'Pendaftaran PKPA' => ['student.pkpa-registrations.*'],
+                        'Pendaftaran PKPA' => ['student.pkpa-registrations.*', 'student.kp-registrations.*'],
                         'Berkas PKPA' => ['student.pkpa-registration-documents.index', 'student.pkpa-registrations.show', 'student.pkpa-registrations.documents.*', 'student.pkpa-registrations.submit', 'student.pkpa-registrations.cancel'],
                         'PKPA Saya' => ['student.pkpa-schedule.*'],
                         'Jadwal & Wahana' => ['student.pkpa-schedule.*', 'student.pkpa-placement.*'],
@@ -348,6 +350,7 @@
                         'Jadwal Ujian' => ['management.pkpa-exams.*', 'internal-supervisor.pkpa-exams.*', 'examiner.pkpa-exams.*'],
                         'Penguji Komprehensif' => ['management.pkpa-compre.*'],
                         'Nilai Wahana' => ['management.pkpa-assessments.*', 'management.pkpa-assessment-*', 'management.pkpa-rotation-assessments.*', 'management.pkpa-grade-*', 'management.pkpa-preceptor.*'],
+                        'Rekap Nilai' => ['management.pkpa-evaluation.*'],
                         'Sidang Komprehensif' => ['management.pkpa-compre.*'],
                         'Ujian & Nilai Alur Lama' => ['management.exam-requests.*', 'management.exams.*', 'management.pkpa-exams.*', 'management.scores.*', 'management.pkpa-score-monitoring.*'],
                         'Penilaian Komprehensif' => ['pkpa-compre.internal.*'],
@@ -375,7 +378,7 @@
                     @php($currentMenuGroup = $itemGroup)
                     <p class="{{ $loop->first ? '' : 'mt-5' }} hidden px-3 pb-1 pt-2 text-[10px] font-black uppercase tracking-widest text-slate-400 lg:block">{{ $itemGroup }}</p>
                 @endif
-                <a href="{{ $href }}" class="group flex min-w-max items-center justify-between rounded-2xl px-3 py-3 text-sm font-bold transition-all {{ $isActive ? 'bg-cyan-700 text-white shadow-lg shadow-cyan-700/20 ring-1 ring-cyan-600' : 'text-slate-600 hover:bg-sky-50 hover:text-cyan-800' }}">
+                <a href="{{ $href }}" @if($isActive) aria-current="page" @endif class="group flex min-w-max items-center justify-between rounded-2xl px-3 py-3 text-sm font-bold transition-all {{ $isActive ? 'bg-cyan-700 text-white shadow-lg shadow-cyan-700/20 ring-1 ring-cyan-600' : 'text-slate-600 hover:bg-sky-50 hover:text-cyan-800' }}">
                     <span class="flex min-w-0 items-center gap-3">
                         <span class="h-2 w-2 rounded-full {{ $isActive ? 'bg-cyan-100' : 'bg-sky-300 group-hover:bg-cyan-500' }}"></span>
                         <span>{{ \App\Support\RoleDashboard::menuLabel($item) }}</span>

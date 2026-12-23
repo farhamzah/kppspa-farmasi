@@ -34,7 +34,7 @@
                                 <div><dt class="font-semibold">Waktu</dt><dd class="text-slate-600 tabular-nums">{{ $session->starts_at->format('H:i') }}–{{ $session->ends_at->format('H:i') }} WIB</dd></div>
                                 <div><dt class="font-semibold">Tempat</dt><dd class="break-words text-slate-600">{{ $session->roomLabel() }}</dd></div>
                             </dl>
-                            <p class="mt-2 text-xs font-semibold text-slate-600">Tahap {{ $session->stage }}</p>
+                            <p class="mt-2 text-xs font-semibold text-slate-600">Tahap {{ $session->stage }} · {{ \App\Support\PkpaComprePolicy::domainLabel($session->stage) }}</p>
                         </li>
                     @endforeach
                 </ul>
@@ -51,7 +51,7 @@
 
     @if(! $assignment && $compreSessions->isEmpty() && $compreRuns->isEmpty())
         <x-ui.empty-state title="Anda belum memiliki penempatan PKPA aktif." description="Pengajuan ujian tersedia setelah penempatan dan laporan akhir selesai." />
-    @elseif($assignment && $compreRuns->isEmpty())
+    @elseif($assignment && $compreRuns->isEmpty() && $compreSessions->isEmpty())
         @php($isReady = $examEligibility['ready'] ?? false)
         <x-ui.status-stepper :steps="[
             ['label' => 'Syarat Ujian', 'state' => $isReady ? 'done' : 'warning', 'description' => $isReady ? 'Lengkap' : 'Belum lengkap'],

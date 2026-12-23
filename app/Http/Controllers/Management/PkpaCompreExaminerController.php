@@ -30,12 +30,16 @@ class PkpaCompreExaminerController extends Controller
     {
         $data = $request->validate([
             'pkpa_program_id' => ['required', Rule::exists('pkpa_programs', 'id')->whereNull('deleted_at')],
-            'exam_label' => ['required', 'string', 'max:150'], 'exam_date' => ['required', 'date_format:Y-m-d'],
+            'stage' => ['sometimes', 'in:I,II'],
+            'exam_label' => ['required_without:stage', 'string', 'max:150'], 'exam_date' => ['required', 'date_format:Y-m-d'],
             'examiner_name' => ['required', 'string', 'max:200'], 'institution' => ['required', 'string', 'max:200'],
             'contact' => ['nullable', 'string', 'max:200'],
             'expires_at' => ['required', 'date', 'after:now', 'after_or_equal:exam_date', 'before:'.now()->addDays(90)->toDateString()],
             'enrollment_ids' => ['required', 'array', 'min:1', 'max:100'], 'enrollment_ids.*' => ['required', 'integer', 'distinct'],
         ]);
+        if (isset($data['stage'])) {
+            $data['exam_label'] = 'Sidang Komprehensif PKPA Tahap '.$data['stage'];
+        }
         [$link, $token] = $service->issue($data, $request->user());
 
         return redirect()->route('management.pkpa-compre.show', $link)->with('issued_link', route('pkpa-compre.external.open', $token))->with('status', 'Tautan penilaian dibuat.');

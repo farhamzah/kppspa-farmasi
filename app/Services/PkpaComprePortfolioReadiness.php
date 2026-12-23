@@ -31,25 +31,45 @@ class PkpaComprePortfolioReadiness
             ]));
     }
 
+    public function secondStageScans(Collection $runs): Collection
+    {
+        return $runs->toBase()->filter(function ($run) {
+            $portfolio = $run->currentPortfolio;
+
+            return $portfolio && (int) $portfolio->pkpa_enrollment_id === (int) $run->pkpa_enrollment_id
+                && (int) $portfolio->pkpa_program_id === (int) $run->pkpa_program_id
+                && ! in_array($portfolio->status, ['cancelled', 'superseded'], true)
+                && $portfolio->latestSignedDocument?->available();
+        })->keyBy(fn ($run) => $run->compreVenueCode())
+            ->only(array_keys(PkpaComprePolicy::SECOND_DOMAINS))
+            ->map(fn ($run) => $run->currentPortfolio->latestSignedDocument);
+    }
+
     public function examinerPdfs(PkpaCompreSession $session, string $slot): Collection
     {
         $enrollment = $session->enrollment;
-        if ($session->stage !== 'I' || ! $enrollment || $enrollment->trashed()
+        if (! $enrollment || $enrollment->trashed()
             || ! in_array($enrollment->status, ['active', 'completed'], true)) {
             return collect();
         }
 
         $all = $slot === 'chair' || $session->external_domain === PkpaComprePolicy::ALL_DOMAINS;
-        $runs = PkpaRotationRun::query()->forCompreDocuments()
+        $runs = PkpaRotationRun::query()->forCompreDocuments($session->stage)
             ->where('pkpa_program_id', $enrollment->pkpa_program_id)
             ->where('pkpa_enrollment_id', $enrollment->id)
             ->whereHas('currentPortfolio', fn ($q) => $q->where('pkpa_enrollment_id', $enrollment->id)
                 ->where('pkpa_program_id', $enrollment->pkpa_program_id)
                 ->whereNotIn('status', ['cancelled', 'superseded'])->whereHas('latestSignedDocument'))
             ->with('practiceDomain', 'currentPortfolio.latestSignedDocument')
-            ->orderBy('id')->get()->keyBy(fn ($run) => $run->compreVenueCode());
+            ->orderBy('id')->get();
 
-        return collect(PkpaComprePolicy::DOMAINS)
+        if ($session->stage === 'II') {
+            return $this->secondStageScans($runs)->filter(fn ($pdf, $code) => $all || $slot === $code);
+        }
+
+        $runs = $runs->keyBy(fn ($run) => $run->compreVenueCode());
+
+        return collect(PkpaComprePolicy::domains($session->stage))
             ->filter(fn ($name, $code) => $all || $slot === $code)
             ->map(fn ($name, $code) => $runs->get($code)?->currentPortfolio?->latestSignedDocument)
             ->filter(fn ($document) => $document?->available());
@@ -88,20 +108,37 @@ class PkpaComprePortfolioReadiness
         if ($sessions->isEmpty()) {
             return collect();
         }
-        $ids = $sessions->pluck('pkpa_enrollment_id')->unique();
-        $runs = $this->runsByEnrollment($ids);
-        $scans = $this->scansByEnrollment($sessions->first()->enrollment->program, $ids);
 
-        return $sessions->mapWithKeys(function (PkpaCompreSession $session) use ($runs, $scans) {
-            $uploaded = $this->uploaded($runs->get($session->pkpa_enrollment_id, collect()), $scans->get($session->pkpa_enrollment_id, []));
-            $missing = array_diff_key(PkpaComprePolicy::DOMAINS, $uploaded);
+        return $sessions->groupBy(fn ($session) => $session->stage.':'.$session->enrollment->pkpa_program_id)
+            ->mapWithKeys(fn ($group) => $this->stageProgress($group)->all());
+    }
+
+    private function stageProgress(Collection $sessions): Collection
+    {
+        $second = $sessions->first()->stage === 'II';
+        $ids = $sessions->pluck('pkpa_enrollment_id')->unique();
+        $runs = $second ? collect() : $this->runsByEnrollment($ids);
+        $program = $sessions->first()->enrollment->program;
+        $scans = $second
+            ? PkpaRotationRun::query()->forCompreDocuments('II')
+                ->where('pkpa_program_id', $program->id)->whereIn('pkpa_enrollment_id', $ids)
+                ->with('practiceDomain', 'currentPortfolio.latestSignedDocument')->orderBy('id')->get()
+                ->groupBy('pkpa_enrollment_id')->map(fn ($runs) => $this->secondStageScans($runs)->all())
+            : $this->scansByEnrollment($program, $ids);
+
+        return $sessions->mapWithKeys(function (PkpaCompreSession $session) use ($runs, $scans, $second) {
+            $domains = PkpaComprePolicy::domains($session->stage);
+            $uploaded = $second
+                ? $scans->get($session->pkpa_enrollment_id, [])
+                : $this->uploaded($runs->get($session->pkpa_enrollment_id, collect()), $scans->get($session->pkpa_enrollment_id, []));
+            $missing = array_diff_key($domains, $uploaded);
             $blocker = $this->blocker($session, $session->externalScore?->examinerLink);
 
             return [$session->id => [
                 'uploaded' => $uploaded,
                 'missing' => $missing,
                 'blocker' => $blocker,
-                'ready' => ! $missing && ! $blocker && ! isset($session->eligibility_snapshot['verified_at']),
+                'ready' => ! $second && ! $missing && ! $blocker && ! isset($session->eligibility_snapshot['verified_at']),
             ]];
         });
     }

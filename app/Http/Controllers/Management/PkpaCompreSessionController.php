@@ -25,8 +25,9 @@ class PkpaCompreSessionController extends Controller
         $programId = $request->integer('program_id');
         $filters = $this->filters($request);
         $base = $report->programSessions($programId);
-        $total = (clone $base)->count();
-        $verified = (clone $base)->verified()->count();
+        $matching = $report->filtered(clone $base, array_diff_key($filters, ['status' => true]))->reorder();
+        $total = (clone $matching)->count();
+        $verified = $matching->verified()->count();
         $sessions = $report->filtered($base, $filters)
             ->with('enrollment.program', 'externalScore.examinerLink', 'internalScores')->paginate(40)->withQueryString();
         $progress = $readiness->forSessions($sessions->getCollection());
@@ -71,6 +72,7 @@ class PkpaCompreSessionController extends Controller
     private function filters(Request $request): array
     {
         return $request->validate([
+            'stage' => ['nullable', 'in:I,II'],
             'q' => ['nullable', 'string', 'max:150'],
             'date' => ['nullable', 'date_format:Y-m-d'],
             'status' => ['nullable', 'in:draft,verified'],
@@ -96,6 +98,7 @@ class PkpaCompreSessionController extends Controller
     {
         $rules = [
             'checks' => ['sometimes', 'array:'.implode(',', array_keys(PkpaComprePolicy::CHECKS))],
+            'same_rubric' => ['sometimes', 'accepted'],
             'intent' => ['sometimes', 'in:save-ia,submit'],
             'ia' => ['required_if:intent,save-ia', 'boolean'],
         ];
@@ -105,7 +108,7 @@ class PkpaCompreSessionController extends Controller
         $data = $request->validate($rules);
         if (PkpaComprePolicy::usesPortfolioOnly($session)) {
             $saveIa = ($data['intent'] ?? null) === 'save-ia';
-            $schedule->verifyEligibility($session, [], $request->user(), ! $saveIa, $saveIa ? (bool) $data['ia'] : null);
+            $schedule->verifyEligibility($session, ['same_rubric' => $data['same_rubric'] ?? false], $request->user(), ! $saveIa, $saveIa ? (bool) $data['ia'] : null);
 
             return back()->with('status', $saveIa ? 'Status IA tersimpan. Jadwal tidak berubah.' : 'Sidang diajukan. Jadwal sudah tampil.');
         }
@@ -130,16 +133,15 @@ class PkpaCompreSessionController extends Controller
     public function show(PkpaCompreSession $session, PkpaComprePortfolioReadiness $readiness)
     {
         $session->load('enrollment.program', 'externalScore.examinerLink', 'internalScores.events');
-        $runs = $readiness->runsByEnrollment([$session->pkpa_enrollment_id])->get($session->pkpa_enrollment_id, collect());
+        $runs = $session->stage === 'II' ? collect() : $readiness->runsByEnrollment([$session->pkpa_enrollment_id])->get($session->pkpa_enrollment_id, collect());
         $portfolioOnly = PkpaComprePolicy::usesPortfolioOnly($session);
-        $scans = $portfolioOnly
-            ? $readiness->scansByEnrollment($session->enrollment->program, collect([$session->pkpa_enrollment_id]))->get($session->pkpa_enrollment_id, [])
-            : [];
+        $progress = $readiness->forSessions(collect([$session]))->get($session->id);
+        $scans = array_filter($progress['uploaded'] ?? [], fn ($document) => $document instanceof \App\Models\PkpaPortfolioSignedDocument);
 
         return view('management.pkpa-compre.session', [
             'session' => $session, 'summary' => PkpaComprePolicy::summary($session), 'runs' => $runs,
-            'portfolioOnly' => $portfolioOnly, 'uploaded' => $portfolioOnly ? $readiness->uploaded($runs, $scans) : [], 'scans' => $scans,
-            'blocker' => $portfolioOnly ? $readiness->blocker($session, $session->externalScore?->examinerLink) : null,
+            'portfolioOnly' => $portfolioOnly, 'uploaded' => $progress['uploaded'] ?? [], 'scans' => $scans,
+            'blocker' => $progress['blocker'] ?? null,
         ]);
     }
 

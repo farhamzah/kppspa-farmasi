@@ -12,13 +12,19 @@
 - Gabungan tiga penguji diperlakukan sebagai rata-rata dengan bobot sama. Nilai sidang = `60% x rata-rata 3 penguji + 40% x nilai dosen pembimbing`.
 - Hitung setelah empat nilai terkunci. Koreksi membatalkan tampilan hasil sementara sampai nilai terkait dikirim final lagi, tanpa menghapus riwayat.
 - Huruf/angka mutu berdasarkan foto tabel yang diterima, halaman tercetak 124: A mulai 85 (4,00), A- 80 (3,75), B+ 75 (3,50), B 70 (3,00), B- 65 (2,75), C+ 60 (2,50), C 55 (2,00), D 40 (1,00), E di bawah 40 (0,00). Pembulatan dua desimal dilakukan sekali setelah pembobotan.
-- Huruf mutu tidak menentukan kelulusan otomatis. Belum ada perubahan nilai wahana, nilai akhir program, hasil mahasiswa, atau ketentuan Tahap II.
+- Huruf mutu tidak menentukan kelulusan otomatis. Nilai wahana, nilai akhir program dan hasil mahasiswa tidak diubah.
+
+## Peran dan Tahap II
+
+- Ketua sidang dan penguji internal masuk lewat **Penguji > Sidang Komprehensif**. Pembimbing dalam yang ditugaskan pada sesi terverifikasi dapat memilih Penguji tanpa mengubah hak permanen di Core. Akses ini tidak membuka ujian lama. Nilai pembimbing per wahana tetap di **Pembimbing Dalam > Nilai per Wahana**.
+- Terapkan migrasi kolom `stage` pada tautan eksternal. Tautan lama tetap Tahap I; satu tautan baru untuk satu tahap. Draf Tahap II mencakup Rumah Sakit dan Industri. Pengajuan individual memerlukan dua PDF bertanda tangan dan konfirmasi koordinator atas penggunaan rubrik Tahap I dan bobot 60:40. Jika berbeda, biarkan draf sampai ketentuan diterima. Pengajuan massal dan impor Desember 2026 tetap khusus Tahap I.
+- Panduan PKPA 2026 bagian N halaman 11 menyebut laporan pembimbing, pelaksanaan oleh preseptor dan ujian komprehensif tanpa persentase gabungan. **Evaluasi > Rekap Nilai** menampilkan nilai terkirim per sumber dan per tahap tanpa menghitung nilai akhir. PDF dan Excel mengikuti filter program dan mahasiswa. Beberapa komponen di satu sel dipisahkan dengan garis miring, bukan dirata-ratakan.
 
 ## Pemakaian
 
-1. Koordinator membuat penugasan dan tautan penguji eksternal dari menu **Penguji Komprehensif**, lalu membuka **Jadwal & Rekap Komprehensif**. Bagikan tautan secara pribadi setelah penugasan waktunya lengkap.
+1. Koordinator membuat penugasan dan tautan penguji eksternal dari menu **Sidang Komprehensif > Penguji Eksternal**, lalu membuka **Jadwal & Rekap**. Bagikan tautan secara pribadi setelah penugasan waktunya lengkap.
 2. Pilih mahasiswa/penguji eksternal, dua penguji internal, pembimbing, waktu mulai, dan kode ruang jika ada. Simpan jadwal sebagai draf. Untuk Tahap I PKPA-2026-G1, **Ajukan Sidang** pada detail atau ajukan semua yang siap pada halaman daftar; peserta yang belum lengkap tetap draf. Program lain tetap memakai checklist seperti sebelumnya. Pengajuan membuat jadwal dan penilaian tampil tanpa mengirim undangan.
-3. Dosen masuk ke **Penilaian Komprehensif**; penguji eksternal memakai tautan pribadi. Masing-masing hanya membuka penilaiannya sendiri. Koordinator melihat rekap, dapat membuka koreksi, dan melihat riwayat.
+3. Dosen masuk ke **Penguji > Sidang Komprehensif**; penguji eksternal memakai tautan pribadi. Masing-masing hanya membuka penilaiannya sendiri. Koordinator melihat rekap, dapat membuka koreksi, dan melihat riwayat.
 4. **Pratinjau Undangan** memakai susunan surat TA sebagai acuan. Dokumen masih draf: nomor, kop resmi, penandatangan, dan QR tidak diterbitkan atau dikirim otomatis. Jadwal terverifikasi tampil kepada mahasiswa, tetapi nilai tidak dirilis. Belum ada penjadwalan ulang atau pembatalan.
 5. Di **Jadwal & Rekap**, gunakan **Pratinjau Laporan**, **Cetak A4**, **Unduh PDF**, atau **Unduh Excel**. Semua keluaran memakai filter jadwal yang aktif, mencakup seluruh hasil (bukan hanya halaman yang terbuka), dan menampilkan ruang, tim sidang, serta status verifikasi. Laporan tidak memuat nilai atau tautan penguji.
 

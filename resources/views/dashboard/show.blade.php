@@ -51,6 +51,7 @@
         'Portofolio' => 'Penyusunan portofolio PKPA per wahana secara bertahap.',
         'Ujian' => 'Kelengkapan laporan portofolio dan jadwal sidang.',
         'Penilaian Komprehensif' => 'Jadwal sidang, peran dalam tim penguji, dan rubrik penilaian.',
+        'Rekap Nilai' => 'Nilai preseptor, pembimbing, serta Sidang I dan II per mahasiswa.',
         'Sidang Komprehensif' => 'Kesiapan peserta, jadwal, penguji, undangan, dan rekap nilai.',
         'Nilai PKPA' => 'Rekap nilai PKPA dari pembimbing dalam, preseptor, dan ujian.',
         'Hasil Akhir PKPA' => 'Status kelulusan dan penyelesaian akhir program.',
@@ -119,7 +120,7 @@
         'mahasiswa' => 'Pantau administrasi, jadwal wahana, logbook, portofolio, ujian, dan hasil akhir PKPA dari satu dashboard yang ringkas.',
         'pembimbing_dalam' => 'Lihat jadwal bimbingan, pantau kemajuan akademik mahasiswa, dan tuntaskan review portofolio serta penilaian pembimbing.',
         'pembimbing_lapangan' => 'Pantau jadwal mahasiswa di tempat praktik, validasi logbook, dan selesaikan penilaian preseptor sesuai periode rotasi.',
-        'penguji' => 'Fokus pada agenda ujian PKPA, detail mahasiswa yang diuji, dan penyelesaian penilaian ujian.',
+        'penguji' => 'Jadwal dan penilaian sidang sebagai ketua sidang atau penguji internal.',
     ];
 
     $flowStepsByRole = [
@@ -188,6 +189,7 @@
         'Portofolio PKPA' => $activeRole === 'mahasiswa' ? 'student.pkpa-portfolios.index' : 'management.pkpa-portfolios.index',
         'Ujian' => 'student.pkpa-exams.index',
         'Penilaian Komprehensif' => 'pkpa-compre.internal.index',
+        'Rekap Nilai' => 'management.pkpa-evaluation.index',
         'Sidang Komprehensif' => 'management.pkpa-compre.sessions.index',
         'Nilai PKPA' => 'student.pkpa-grades.index',
         'Hasil Akhir PKPA' => 'student.pkpa-final-results.index',
@@ -270,9 +272,9 @@
         ['title' => 'Ringkasan Administrasi PKPA', 'description' => 'Status pendaftaran, verifikasi berkas, dan kesiapan peserta.', 'stats' => $registrationStats, 'tone' => 'indigo'],
         ['title' => 'Ringkasan Penempatan PKPA', 'description' => 'Status penempatan aktif dan keterhubungan pembimbing PKPA.', 'stats' => $assignmentStats, 'tone' => 'teal'],
         ['title' => 'Ringkasan Logbook PKPA', 'description' => 'Aktivitas harian mahasiswa dan status validasi logbook.', 'stats' => $logbookStats, 'tone' => 'emerald'],
-        ['title' => 'Ringkasan Laporan dan Portofolio', 'description' => 'Dokumen akademik, revisi, dan persetujuan keluaran PKPA.', 'stats' => $finalReportStats, 'tone' => 'amber'],
-        ['title' => 'Ringkasan Ujian PKPA', 'description' => 'Pengajuan, jadwal, dan status pelaksanaan ujian PKPA.', 'stats' => $examStats, 'tone' => 'violet'],
-        ['title' => 'Ringkasan Nilai PKPA', 'description' => 'Kelengkapan input, finalisasi, dan publikasi nilai PKPA.', 'stats' => $scoreStats, 'tone' => 'rose'],
+        ['title' => 'Laporan Terdahulu', 'description' => 'Dokumen akademik, revisi, dan persetujuan keluaran PKPA.', 'stats' => $finalReportStats, 'tone' => 'amber'],
+        ['title' => 'Sidang Komprehensif PKPA', 'description' => 'Pengajuan, jadwal, dan status pelaksanaan ujian PKPA.', 'stats' => $examStats, 'tone' => 'violet'],
+        ['title' => 'Nilai Terdahulu', 'description' => 'Kelengkapan input, finalisasi, dan publikasi nilai PKPA.', 'stats' => $scoreStats, 'tone' => 'rose'],
     ])->filter(fn ($section) => filled($section['stats']))->values();
 
     $primaryStats = $summarySections
@@ -414,20 +416,20 @@
         [
             'label' => 'Laporan menunggu pemeriksaan',
             'value' => (int) ($finalReportStats['menunggu_review'] ?? 0),
-            'route' => $role === 'pembimbing_dalam' ? 'internal-supervisor.pkpa-final-reports.index' : 'management.pkpa-final-reports.index',
-            'visible' => in_array($role, ['admin', 'koordinator_kp', 'pembimbing_dalam'], true),
+            'route' => 'management.pkpa-final-reports.index',
+            'visible' => $role === 'admin',
         ],
         [
-            'label' => 'Ujian terjadwal (alur lama)',
-            'value' => (int) ($examStats['ujian_terjadwal'] ?? $examStats['ujian_mendatang'] ?? $examStats['dijadwalkan'] ?? 0),
-            'route' => $activeRole === 'penguji' ? 'examiner.pkpa-exams.index' : ($activeRole === 'pembimbing_dalam' ? 'internal-supervisor.pkpa-exams.index' : 'management.pkpa-exams.index'),
-            'visible' => in_array($role, ['admin', 'koordinator_kp', 'pembimbing_dalam', 'penguji'], true),
+            'label' => 'Sidang mendatang',
+            'value' => (int) ($examStats['sidang_mendatang'] ?? 0),
+            'route' => $role === 'penguji' ? 'pkpa-compre.internal.index' : 'management.pkpa-compre.sessions.index',
+            'visible' => in_array($role, ['admin', 'koordinator_kp', 'penguji'], true),
         ],
         [
-            'label' => 'Nilai belum dikirim (alur lama)',
-            'value' => (int) ($scoreStats['belum_submit'] ?? $scoreStats['ujian_belum_submit'] ?? 0),
-            'route' => $role === 'penguji' ? 'examiner.assessments.index' : ($role === 'pembimbing_lapangan' ? 'field-supervisor.assessments.index' : 'internal-supervisor.assessments.index'),
-            'visible' => in_array($role, ['pembimbing_dalam', 'pembimbing_lapangan', 'penguji'], true),
+            'label' => 'Nilai sidang belum dikirim',
+            'value' => (int) ($examStats['nilai_belum_dikirim'] ?? 0),
+            'route' => 'pkpa-compre.internal.index',
+            'visible' => $role === 'penguji',
         ],
     ])->filter(fn ($item) => $item['visible'])->values();
 

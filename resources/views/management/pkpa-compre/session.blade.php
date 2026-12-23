@@ -3,24 +3,25 @@
 @section('page_title', 'Detail Sidang Komprehensif')
 @section('content')
 @php
+    $domains = \App\Support\PkpaComprePolicy::domains($session->stage);
     $slots = \App\Support\PkpaComprePolicy::slots($session);
     $allDomains = $session->external_domain === \App\Support\PkpaComprePolicy::ALL_DOMAINS;
     $checks = \App\Support\PkpaComprePolicy::CHECKS;
     $confirmed = \App\Support\PkpaComprePolicy::confirmedChecks($session);
     $verified = isset($session->eligibility_snapshot['verified_at']);
-    $readyToSubmit = $portfolioOnly && count($uploaded) === count(\App\Support\PkpaComprePolicy::DOMAINS) && ! $blocker && ! $verified;
+    $readyToSubmit = $portfolioOnly && count($uploaded) === count($domains) && ! $blocker && ! $verified;
     $statusLabel = $portfolioOnly
         ? ($verified ? 'Jadwal Tampil' : ($readyToSubmit ? 'Siap Diajukan' : 'Draf'))
         : ($verified ? 'Terverifikasi' : 'Menunggu Verifikasi');
     $panel = $session->internalScores->keyBy('panel_slot')->put($session->external_domain, $session->externalScore);
 @endphp
 <div class="space-y-5">
-    <a class="text-sm font-semibold text-cyan-800" href="{{ route('management.pkpa-compre.sessions.index', ['program_id' => $session->externalScore->examinerLink->pkpa_program_id] + request()->only('q', 'date', 'status', 'page')) }}">Kembali ke Jadwal</a>
+    <a class="text-sm font-semibold text-cyan-800" href="{{ route('management.pkpa-compre.sessions.index', ['program_id' => $session->externalScore->examinerLink->pkpa_program_id] + request()->only('stage', 'q', 'date', 'status', 'page')) }}">Kembali ke Jadwal</a>
     <section class="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
             <div class="min-w-0">
                 <h2 class="break-words text-xl font-bold">{{ $session->externalScore->student_name_snapshot }}</h2>
-                <p class="mt-1 break-all text-sm text-slate-600">{{ $session->externalScore->student_number_snapshot }}</p>
+                <p class="mt-1 break-all text-sm text-slate-600">Tahap {{ $session->stage }} · {{ $session->externalScore->student_number_snapshot }}</p>
             </div>
             <span class="rounded-md px-2 py-1 text-xs font-bold {{ $verified || $readyToSubmit ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900' }}">{{ $statusLabel }}</span>
         </div>
@@ -54,14 +55,14 @@
                 <h3 class="font-bold" id="eligibility-heading">{{ $portfolioOnly ? 'Laporan Portofolio per Wahana' : 'Verifikasi Syarat Sidang' }}</h3>
                 <span class="text-sm font-semibold {{ $verified || $readyToSubmit ? 'text-emerald-800' : 'text-amber-800' }}">
                     @if($portfolioOnly)
-                        {{ count($uploaded) }}/3 laporan
+                        {{ count($uploaded) }}/{{ count($domains) }} laporan
                     @else
                         {{ $verified ? 'Terverifikasi' : 'Draf' }} / {{ count($confirmed) }} dari {{ count($checks) }}
                     @endif
                 </span>
             </div>
             <ul class="mt-3 divide-y divide-slate-200 text-sm">
-                @foreach(\App\Support\PkpaComprePolicy::DOMAINS as $code => $venue)
+                @foreach($domains as $code => $venue)
                     @php($run = $runs->get($code))
                     <li class="grid gap-1 py-2 sm:grid-cols-[10rem_1fr]">
                         <span class="font-semibold">{{ $venue }}</span>
@@ -83,6 +84,12 @@
                 @if($readyToSubmit)
                     <form method="POST" action="{{ route('management.pkpa-compre.sessions.verify-eligibility', $session) }}" class="mt-3">
                         @csrf
+                        @if($session->stage === 'II')
+                            <label class="mb-3 flex items-start gap-2 text-sm font-semibold">
+                                <input type="checkbox" name="same_rubric" value="1" required class="mt-0.5 size-4">
+                                Rubrik Tahap I berlaku untuk Tahap II: rata-rata tiga penguji 60%, ketua sidang 40%.
+                            </label>
+                        @endif
                         <button name="intent" value="submit" class="min-h-11 rounded-md bg-cyan-700 px-4 text-sm font-bold text-white">Ajukan Sidang</button>
                     </form>
                 @elseif(! $verified && $blocker)
@@ -121,13 +128,13 @@
             <h3 class="font-bold">Rekap Nilai Sidang</h3>
             @if($summary)
                 <p class="mt-2 text-2xl font-bold text-cyan-800">{{ number_format($summary['numeric'], 2, ',', '.') }} / {{ $summary['letter'] }}</p>
-                <p class="text-sm text-slate-700">Rata-rata tiga penguji {{ number_format($summary['examiner_average'], 2, ',', '.') }} (60%) / Pembimbing {{ $panel['chair']->total }} (40%) / Angka mutu {{ str_replace('.', ',', $summary['points']) }}</p>
+                <p class="text-sm text-slate-700">Rata-rata tiga penguji {{ number_format($summary['examiner_average'], 2, ',', '.') }} (60%) / Ketua sidang {{ $panel['chair']->total }} (40%) / Angka mutu {{ str_replace('.', ',', $summary['points']) }}</p>
             @else
                 <p class="mt-2 text-sm text-amber-800">Menunggu empat nilai final.</p>
             @endif
         </div>
         <div class="divide-y divide-slate-200">
-            @if($allDomains)<p class="pt-4 text-sm text-slate-700">Cakupan ketiga penguji: {{ \App\Support\PkpaComprePolicy::ALL_DOMAINS_LABEL }}</p>@endif
+            @if($allDomains)<p class="pt-4 text-sm text-slate-700">Cakupan ketiga penguji: {{ \App\Support\PkpaComprePolicy::domainLabel($session->stage) }}</p>@endif
             @foreach($slots + ['chair' => 'Ketua Sidang / Pembimbing'] as $slot => $label)
                 @php($score = $panel[$slot])
                 <article class="py-4">

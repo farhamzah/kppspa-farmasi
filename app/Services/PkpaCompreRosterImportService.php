@@ -203,7 +203,7 @@ class PkpaCompreRosterImportService
                 }
             }
         }
-        $links = PkpaCompreExaminerLink::where('pkpa_program_id', $program->id)->whereNull('revoked_at')
+        $links = PkpaCompreExaminerLink::where('pkpa_program_id', $program->id)->where('stage', 'I')->whereNull('revoked_at')
             ->where('expires_at', '>', now())->whereIn('exam_date', array_keys(self::EXPECTED_DAYS))->with('scores')->get();
         $groups = $plan->reject(fn ($item) => $item['old'])->groupBy(fn ($item) => $item['row']['date'].'|'.$item['external']);
         $groupLinks = [];

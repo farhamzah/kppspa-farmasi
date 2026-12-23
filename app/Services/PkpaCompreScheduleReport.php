@@ -11,7 +11,7 @@ class PkpaCompreScheduleReport
 {
     public const TITLE = 'Laporan Jadwal Sidang Komprehensif PKPA';
 
-    public const HEADINGS = ['No', 'Tanggal', 'Waktu (WIB)', 'Ruang', 'Mahasiswa', 'NIM', 'Ketua / Pembimbing', 'Penguji Internal 1', 'Penguji Internal 2', 'Penguji Eksternal', 'Status Sidang'];
+    public const HEADINGS = ['No', 'Tanggal / Tahap', 'Waktu (WIB)', 'Ruang', 'Mahasiswa', 'NIM', 'Ketua / Pembimbing', 'Penguji Internal 1', 'Penguji Internal 2', 'Penguji Eksternal', 'Status Sidang'];
 
     public function __construct(private PkpaComprePortfolioReadiness $readiness) {}
 
@@ -26,6 +26,7 @@ class PkpaCompreScheduleReport
         $search = '%'.trim($filters['q'] ?? '').'%';
 
         return $sessions
+            ->when($filters['stage'] ?? null, fn ($q, $stage) => $q->where('stage', $stage))
             ->when(filled($filters['q'] ?? null), fn ($q) => $q->whereHas('externalScore', fn ($q) => $q
                 ->where(fn ($q) => $q->where('student_name_snapshot', 'like', $search)->orWhere('student_number_snapshot', 'like', $search))))
             ->when($filters['date'] ?? null, fn ($q, $date) => $q->whereDate('starts_at', $date))
@@ -51,13 +52,14 @@ class PkpaCompreScheduleReport
                 isset($session->eligibility_snapshot['verified_at']) => 'Jadwal Tampil',
                 $reports === null => 'Draf ('.count(PkpaComprePolicy::confirmedChecks($session)).'/'.count(PkpaComprePolicy::CHECKS).' syarat)',
                 $reports['ready'] => 'Siap Diajukan (3/3 laporan)',
+                $session->stage === 'II' && ! $reports['missing'] => $reports['blocker'] ? 'Tertahan (2/2 laporan)' : 'Konfirmasi rubrik (2/2 laporan)',
                 ! $reports['missing'] => 'Tertahan (3/3 laporan)',
-                default => 'Draf ('.count($reports['uploaded']).'/3 laporan)',
+                default => 'Draf ('.count($reports['uploaded']).'/'.count(PkpaComprePolicy::domains($session->stage)).' laporan)',
             };
 
             return [
                 $index + 1,
-                $session->starts_at->format('d/m/Y'),
+                $session->starts_at->format('d/m/Y').' / '.$session->stage,
                 $session->starts_at->format('H:i').' - '.$session->ends_at->format('H:i'),
                 $session->roomLabel(),
                 $session->externalScore->student_name_snapshot,

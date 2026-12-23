@@ -105,7 +105,18 @@ class User extends Authenticatable
 
     public function activeRoles()
     {
-        return $this->roles()->orderBy('label')->get();
+        $roles = $this->roles->sortBy('label')->values();
+        // A panel assignment opens the examination workspace, never a permanent Core role.
+        if ($this->isActive() && $roles->contains('name', 'pembimbing_dalam') && ! $roles->contains('name', 'penguji')
+            && PkpaCompreExternalScore::where('assessor_user_id', $this->id)
+                ->whereHas('compreSession', fn ($q) => $q->verified())->exists()) {
+            $examiner = Role::where('name', 'penguji')->first();
+            if ($examiner) {
+                $roles->push($examiner);
+            }
+        }
+
+        return $roles;
     }
 
     public function hasAvatar(): bool

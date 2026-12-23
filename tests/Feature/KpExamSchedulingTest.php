@@ -71,7 +71,7 @@ class KpExamSchedulingTest extends TestCase
             ->get('/mahasiswa/pendaftaran-kp');
 
         $response->assertOk()->assertSee('Pendaftaran PKPA')->assertSee('Berkas PKPA');
-        $this->assertSame(1, substr_count($response->getContent(), 'bg-cyan-700 text-white'));
+        $this->assertSame(1, substr_count($response->getContent(), 'aria-current="page"'));
     }
 
     public function test_student_can_only_submit_exam_request_after_final_report_is_approved_and_cannot_duplicate(): void
@@ -85,7 +85,7 @@ class KpExamSchedulingTest extends TestCase
         $this->actingAs($this->mahasiswa)->withSession(['active_role' => 'mahasiswa'])
             ->get('/mahasiswa/sidang')
             ->assertOk()
-            ->assertSee('Ajukan Sidang');
+            ->assertSee(route('student.pkpa-exams.submit'))->assertSee('Ajukan Ujian');
 
         $this->actingAs($this->mahasiswa)->withSession(['active_role' => 'mahasiswa'])
             ->post('/mahasiswa/sidang/ajukan', ['request_note' => 'Siap sidang.'])
@@ -136,17 +136,17 @@ class KpExamSchedulingTest extends TestCase
         $this->actingAs($this->mahasiswa)->withSession(['active_role' => 'mahasiswa'])
             ->get('/mahasiswa/sidang')
             ->assertOk()
-            ->assertSee('Jadwal Sidang');
+            ->assertSee('Jadwal Ujian')->assertSee($exam->scheduleLabel());
 
         $this->actingAs($this->supervisorUser)->withSession(['active_role' => 'pembimbing_dalam'])
             ->get('/pembimbing-dalam/jadwal-sidang/'.$exam->id)
             ->assertOk()
-            ->assertSee('Input nilai sidang akan tersedia pada tahap berikutnya.');
+            ->assertSee($exam->scheduleLabel())->assertSee($exam->examinerNamesLabel());
 
         $this->actingAs($this->examinerUser)->withSession(['active_role' => 'penguji'])
             ->get('/penguji/jadwal-sidang/'.$exam->id)
             ->assertOk()
-            ->assertSee('Input nilai penguji akan tersedia pada tahap berikutnya.');
+            ->assertSee($exam->scheduleLabel())->assertSee($exam->assignment->student->user->name);
 
         $this->actingAs($this->secondExaminerUser)->withSession(['active_role' => 'penguji'])
             ->get('/penguji/jadwal-sidang/'.$exam->id)

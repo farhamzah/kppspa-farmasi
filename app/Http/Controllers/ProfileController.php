@@ -176,7 +176,7 @@ class ProfileController extends Controller
         $user = $request->user()->fresh('roles');
         $activeRole = $request->session()->get('active_role');
 
-        if ($activeRole && ! $user->roles->contains('name', $activeRole)) {
+        if ($activeRole && ! $user->activeRoles()->contains('name', $activeRole)) {
             $request->session()->forget('active_role');
 
             return redirect()->route('role.select')->with('status', 'Profil berhasil disinkronkan dari Core. Pilih ulang role karena akses berubah.');

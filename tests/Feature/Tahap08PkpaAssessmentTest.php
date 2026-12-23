@@ -701,6 +701,39 @@ class Tahap08PkpaAssessmentTest extends TestCase
         $this->assertSame('80.0000', $score->fresh()->raw_score);
     }
 
+    public function test_grade_matrix_separates_sources_preserves_zero_and_excludes_unsubmitted_marks(): void
+    {
+        $this->withoutVite();
+        $fixture = $this->runtimeFixture();
+        $this->activeScheme($fixture['programDomain']);
+        $run = $fixture['run'];
+        $run->enrollment->update(['student_name_snapshot' => 'Peserta Rekap', 'student_number' => '001234']);
+        $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($run, $this->admin);
+        $scores = $assessment->componentScores->keyBy('assessor.assessor_type');
+        $scores['internal_supervisor']->update(['status' => 'submitted', 'raw_score' => 0]);
+        $scores['field_supervisor']->update(['status' => 'draft', 'raw_score' => 92]);
+        $url = route('management.pkpa-evaluation.index', ['program_id' => $run->pkpa_program_id]);
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->get($url)->assertOk()->assertSee('Peserta Rekap')->assertSee('0,00')->assertDontSee('92,00');
+        $scores['field_supervisor']->update(['status' => 'submitted']);
+        $this->get($url)->assertSee('92,00')->assertSee('Sidang II');
+        $this->get($url.'&q=lain')->assertDontSee('Peserta Rekap');
+        $download = fn ($format) => route('management.pkpa-evaluation.download', ['format' => $format, 'program_id' => $run->pkpa_program_id]);
+        $this->get($download('pdf'))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertDownload();
+        $this->get($download('pdf').'&preview=1')->assertOk()->assertHeader('Content-Disposition', 'inline; filename="rekap-nilai-pkpa-'.$run->pkpa_program_id.'.pdf"');
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($this->get($download('excel'))->assertOk()->baseResponse->getFile()->getPathname());
+        $sheet = $book->getActiveSheet();
+        $this->assertSame('001234', $sheet->getCell('B2')->getValue());
+        $this->assertEquals(92, $sheet->getCell('C2')->getValue());
+        $this->assertSame('n', $sheet->getCell('D2')->getDataType());
+        $this->assertSame(0.0, (float) $sheet->getCell('D2')->getValue());
+        $this->assertNull($sheet->getCell('E2')->getValue());
+        $book->disconnectWorksheets();
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa']);
+        $this->get($url)->assertForbidden();
+        $this->get($download('excel'))->assertForbidden();
+    }
+
     public function test_coordinator_can_record_internal_score_and_incomplete_submit_is_atomic(): void
     {
         $fixture = $this->runtimeFixture();

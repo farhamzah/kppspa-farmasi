@@ -21,7 +21,7 @@ class RoleSelectionController extends Controller
     {
         $user = $request->user()->load('roles');
 
-        if (! $user->hasRole($role->name)) {
+        if (! $user->activeRoles()->contains('name', $role->name)) {
             abort(403, 'Anda tidak memiliki akses untuk role ini.');
         }
 

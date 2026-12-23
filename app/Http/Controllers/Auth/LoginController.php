@@ -101,7 +101,7 @@ class LoginController extends Controller
 
         $user->forceFill(['last_login_at' => now()])->save();
 
-        if ($user->roles->count() === 1) {
+        if ($user->activeRoles()->count() === 1) {
             $role = $user->roles->first()->name;
             $request->session()->put('active_role', $role);
 

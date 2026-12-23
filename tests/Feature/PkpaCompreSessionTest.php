@@ -53,6 +53,78 @@ class PkpaCompreSessionTest extends TestCase
             'code' => 'PUB-CI', 'title' => 'Publish', 'publication_number' => 1, 'status' => 'published', 'is_current' => true]);
     }
 
+    public function test_assigned_supervisor_switches_to_examiner_only_for_verified_panel_work(): void
+    {
+        [$data, , $users] = $this->fixture();
+        $chair = $users[2];
+        $schedule = app(\App\Services\PkpaCompreScheduleService::class);
+        $session = $schedule->schedule($data, $this->coordinator);
+        $this->actingAs($chair)->withSession(['active_role' => 'pembimbing_dalam']);
+        $this->post(route('role.set', 'penguji'))->assertForbidden();
+        $schedule->verifyEligibility($session, $this->checks(), $this->coordinator);
+        $this->get(route('pkpa-compre.internal.index'))->assertForbidden();
+        $this->get(route('role.select'))->assertOk()->assertSee('Penguji');
+        $this->post(route('role.set', 'penguji'))->assertRedirect(route('penguji.dashboard'));
+        $this->get(route('penguji.dashboard'))->assertOk()->assertSee('Sidang Komprehensif')->assertDontSee('Data Alur Lama');
+        $this->get(route('pkpa-compre.internal.index'))->assertOk()->assertSee('Ketua Sidang')->assertSee('Peserta Simulasi');
+        $this->get(route('examiner.pkpa-exams.index'))->assertForbidden();
+        $this->assertFalse($chair->fresh()->hasRole('penguji'));
+        $session->update(['eligibility_snapshot' => []]);
+        $this->get(route('pkpa-compre.internal.index'))->assertForbidden();
+    }
+
+    public function test_second_stage_is_separate_and_requires_its_own_documents_and_rubric_confirmation(): void
+    {
+        Storage::fake('local');
+        [$data, , $users] = $this->fixture();
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post(route('management.pkpa-compre.sessions.store'), $data)->assertSessionHasNoErrors();
+        $first = PkpaCompreSession::sole();
+        $student = $this->user('mahasiswa');
+        $enrollment = $first->enrollment;
+        $enrollment->update(['core_user_id' => $student->core_user_id]);
+        $this->post(route('management.pkpa-compre.store'), [
+            'pkpa_program_id' => $enrollment->pkpa_program_id, 'stage' => 'II', 'exam_date' => '2027-01-28',
+            'examiner_name' => 'Penguji Kedua', 'institution' => 'Instansi', 'expires_at' => '2027-01-30 17:00:00',
+            'enrollment_ids' => [$enrollment->id],
+        ])->assertSessionHasNoErrors();
+        $external = PkpaCompreExternalScore::whereHas('examinerLink', fn ($q) => $q->where('stage', 'II'))->sole();
+        $data['external_score_id'] = $external->id;
+        $data['starts_at'] = '2027-01-28T08:00';
+        $this->post(route('management.pkpa-compre.sessions.store'), $data)->assertSessionHasNoErrors();
+        $second = PkpaCompreSession::where('stage', 'II')->sole();
+        $this->post(route('management.pkpa-compre.sessions.store'), $data)->assertSessionHasErrors('external_score_id');
+        $verify = route('management.pkpa-compre.sessions.verify-eligibility', $second);
+        $this->post($verify, ['intent' => 'submit', 'same_rubric' => 1])->assertSessionHasErrors('reports');
+        $pdf = SimplePdfReport::table('PDF', [], ['Nama'], [['Simulasi']]);
+        foreach (['APT' => 'Apotek'] + PkpaComprePolicy::SECOND_DOMAINS as $code => $name) {
+            $run = $this->documentRun($enrollment, $code, $name);
+            $template = PkpaPortfolioTemplate::create(['code' => 'PORT-'.$code, 'name' => $name, 'practice_domain_id' => $run->practice_domain_id]);
+            $portfolio = $run->currentPortfolio()->create([
+                'pkpa_portfolio_template_id' => $template->id, 'pkpa_enrollment_id' => $enrollment->id,
+                'pkpa_program_id' => $run->pkpa_program_id, 'practice_domain_id' => $run->practice_domain_id,
+                'current_key' => 'RUN:'.$run->id, 'is_current' => true, 'status' => 'draft',
+            ]);
+            $scans[$code] = app(PkpaPortfolioSignedDocumentService::class)->store($portfolio, UploadedFile::fake()->createWithContent('scan.pdf', $pdf), $student);
+        }
+        $this->get(route('management.pkpa-compre.sessions.show', $second))->assertOk()->assertSee('2/2 laporan')->assertSee('Rubrik Tahap I');
+        $this->post($verify, ['intent' => 'submit'])->assertSessionHasErrors('same_rubric');
+        $this->post(route('management.pkpa-compre.sessions.submit-ready'), ['sessions' => [$second->id]])->assertSessionHasNoErrors();
+        $this->assertSame(0, PkpaCompreSession::verified()->count());
+        $this->post($verify, ['intent' => 'submit', 'same_rubric' => 1])->assertSessionHasNoErrors();
+        $this->assertSame($second->id, PkpaCompreSession::verified()->sole()->id);
+        $this->assertEquals($first->eligibility_snapshot, $first->fresh()->eligibility_snapshot);
+        $this->get(route('management.pkpa-compre.sessions.index', ['stage' => 'II']))->assertOk()->assertSee('Tahap II')->assertDontSee('29 Desember 2026');
+        $this->get(route('management.pkpa-compre.sessions.invitation', $second))->assertOk()->assertSee('Rumah Sakit dan Industri');
+        $chair = $second->internalScores()->where('panel_slot', 'chair')->sole();
+        $this->actingAs($users[2])->withSession(['active_role' => 'penguji']);
+        $this->get(route('pkpa-compre.internal.show', $chair))->assertOk()->assertSee('Rumah Sakit')->assertSee('Industri');
+        $this->get(route('pkpa-compre.internal.portfolio', [$chair, $scans['APT']]))->assertNotFound();
+        $this->get(route('pkpa-compre.internal.portfolio', [$chair, $scans['RS']]))->assertOk();
+        $this->actingAs($student)->withSession(['active_role' => 'mahasiswa'])
+            ->get(route('student.pkpa-exams.index'))->assertOk()->assertSee('Tahap II')->assertSee('2/2 laporan');
+    }
+
     public function test_full_panel_keeps_marks_private_and_recomputes_only_after_final_correction(): void
     {
         [$data, $token, $users] = $this->fixture();
@@ -80,7 +152,7 @@ class PkpaCompreSessionTest extends TestCase
         $this->post(route('pkpa-compre.internal.save', $internal['internal_1']), $this->score(4))->assertSessionHasNoErrors();
         $this->actingAs($users[1])->withSession(['active_role' => 'penguji'])
             ->post(route('pkpa-compre.internal.save', $internal['internal_2']), $this->score(3))->assertSessionHasNoErrors();
-        $this->actingAs($users[2])->withSession(['active_role' => 'pembimbing_dalam'])
+        $this->actingAs($users[2])->withSession(['active_role' => 'penguji'])
             ->post(route('pkpa-compre.internal.save', $internal['chair']), $this->score(4))->assertSessionHasNoErrors();
         $this->assertNull(PkpaComprePolicy::summary($session->fresh('externalScore', 'internalScores')));
 
@@ -94,10 +166,12 @@ class PkpaCompreSessionTest extends TestCase
         $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp'])
             ->post(route('management.pkpa-compre.reopen', $internal['chair']), ['reason' => 'Periksa kembali skor komunikasi.'])->assertSessionHasNoErrors();
         $this->assertNull(PkpaComprePolicy::summary($session->fresh('externalScore', 'internalScores')));
-        $this->actingAs($users[2])->withSession(['active_role' => 'pembimbing_dalam'])
+        $this->actingAs($users[2])->withSession(['active_role' => 'penguji'])
             ->post(route('pkpa-compre.internal.save', $internal['chair']), $this->score(5, 3))->assertSessionHasNoErrors();
         $this->assertSame(88.0, PkpaComprePolicy::summary($session->fresh('externalScore', 'internalScores'))['numeric']);
         $this->assertDatabaseHas('pkpa_compre_score_events', ['score_id' => $internal['chair']->id, 'actor_type' => 'internal_assessor', 'actor_user_id' => $users[2]->id]);
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp'])
+            ->get(route('management.pkpa-evaluation.index'))->assertOk()->assertSee('88,00');
         $this->assertDatabaseCount('pkpa_rotation_grade_results', 0);
     }
 
@@ -368,7 +442,7 @@ class PkpaCompreSessionTest extends TestCase
         $this->get($internalUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->get(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $oldPbf]))->assertNotFound();
         $this->actingAs($users[1])->withSession(['active_role' => 'penguji'])->get($internalUrl)->assertNotFound();
-        $this->actingAs($users[2])->withSession(['active_role' => 'pembimbing_dalam'])
+        $this->actingAs($users[2])->withSession(['active_role' => 'penguji'])
             ->get(route('pkpa-compre.internal.portfolio', [$internal['chair'], $scans['PBF']]))->assertOk();
         $this->get(route('pkpa-compre.external.score', $session->externalScore))->assertOk()->assertSee($externalUrl)
             ->assertDontSee(route('pkpa-signed-documents.show', $scans['PBF']));

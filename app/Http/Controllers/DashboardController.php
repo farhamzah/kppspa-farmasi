@@ -6,8 +6,8 @@ use App\Models\KpPeriod;
 use App\Models\KpAssignment;
 use App\Models\KpLogbook;
 use App\Models\KpFinalReport;
-use App\Models\KpExam;
-use App\Models\KpExamRequest;
+use App\Models\PkpaCompreExternalScore;
+use App\Models\PkpaCompreSession;
 use App\Models\KpFinalScore;
 use App\Models\KpPlace;
 use App\Models\KpPlaceQuota;
@@ -67,9 +67,9 @@ class DashboardController extends Controller
             'selectionStats' => in_array($role, ['admin', 'koordinator_kp'], true) ? $this->selectionStats() : null,
             'assignmentStats' => $this->assignmentStats($role, $request),
             'logbookStats' => $this->logbookStats($role, $request),
-            'finalReportStats' => $this->finalReportStats($role, $request),
+            'finalReportStats' => $role === 'admin' ? $this->legacyReportStats() : null,
             'examStats' => $this->examStats($role, $request),
-            'scoreStats' => $this->scoreStats($role, $request),
+            'scoreStats' => $role === 'admin' ? $this->legacyScoreStats() : null,
             'studentRegistration' => $role === 'mahasiswa' ? $request->user()->student?->kpRegistrations()->with(['documents', 'activePlaceSelection.place', 'waitingList'])->latest()->first() : null,
             'studentPkpaEnrollment' => $role === 'mahasiswa' ? $this->studentPkpaEnrollment($request) : null,
             'studentPkpaScheduleStats' => $role === 'mahasiswa' ? $this->studentPkpaScheduleStats($request) : null,
@@ -375,134 +375,53 @@ class DashboardController extends Controller
         return null;
     }
 
-    private function finalReportStats(string $role, Request $request): ?array
+    private function legacyReportStats(): array
     {
-        if (in_array($role, ['admin', 'koordinator_kp'], true)) {
-            return [
-                'total' => KpFinalReport::count(),
-                'menunggu_review' => KpFinalReport::where('status', 'menunggu_review')->count(),
-                'revisi' => KpFinalReport::where('status', 'revisi')->count(),
-                'disetujui' => KpFinalReport::where('status', 'disetujui')->count(),
-            ];
-        }
-
-        if ($role === 'pembimbing_dalam') {
-            $lecturerId = $request->user()->lecturer?->id;
-
-            if (! $lecturerId) {
-                return ['menunggu_review' => 0, 'revisi' => 0, 'disetujui' => 0];
-            }
-
-            return [
-                'menunggu_review' => KpFinalReport::where('status', 'menunggu_review')->whereHas('assignment', fn ($q) => $q->where('internal_supervisor_id', $lecturerId))->count(),
-                'revisi' => KpFinalReport::where('status', 'revisi')->whereHas('assignment', fn ($q) => $q->where('internal_supervisor_id', $lecturerId))->count(),
-                'disetujui' => KpFinalReport::where('status', 'disetujui')->whereHas('assignment', fn ($q) => $q->where('internal_supervisor_id', $lecturerId))->count(),
-            ];
-        }
-
-        if ($role === 'mahasiswa') {
-            $assignment = $request->user()->student?->assignments()->whereIn('status', ['aktif', 'berjalan'])->latest()->first();
-            $report = $assignment?->finalReport;
-
-            return [
-                'status_laporan' => $report?->statusLabel() ?? 'Belum upload',
-                'versi' => $report?->current_version ?? 0,
-            ];
-        }
-
-        return null;
+        return [
+            'total' => KpFinalReport::count(),
+            'menunggu_review' => KpFinalReport::where('status', 'menunggu_review')->count(),
+            'revisi' => KpFinalReport::where('status', 'revisi')->count(),
+            'disetujui' => KpFinalReport::where('status', 'disetujui')->count(),
+        ];
     }
 
     private function examStats(string $role, Request $request): ?array
     {
+        if ($role === 'penguji') {
+            $scores = PkpaCompreExternalScore::where('assessor_user_id', $request->user()->id)
+                ->whereHas('compreSession', fn ($q) => $q->verified())->with('compreSession')->get();
+
+            return [
+                'ketua_sidang' => $scores->where('panel_slot', 'chair')->count(),
+                'penguji_internal' => $scores->where('panel_slot', '!=', 'chair')->count(),
+                'sidang_mendatang' => $scores->filter(fn ($score) => $score->compreSession->starts_at->isFuture())->count(),
+                'nilai_belum_dikirim' => $scores->where('status', '!=', 'submitted')->count(),
+            ];
+        }
+
         if (in_array($role, ['admin', 'koordinator_kp'], true)) {
             return [
-                'total_pengajuan' => KpExamRequest::count(),
-                'menunggu_jadwal' => KpExamRequest::whereIn('status', ['diajukan', 'disetujui'])->count(),
-                'dijadwalkan' => KpExam::where('status', 'dijadwalkan')->count(),
-                'selesai' => KpExam::where('status', 'selesai')->count(),
+                'draf_sidang' => PkpaCompreSession::whereNull('eligibility_snapshot->verified_at')->count(),
+                'sidang_mendatang' => PkpaCompreSession::verified()->where('starts_at', '>=', now())->count(),
             ];
         }
 
-        if ($role === 'mahasiswa') {
-            $assignment = $request->user()->student?->assignments()->whereIn('status', ['aktif', 'berjalan'])->latest()->first();
-            return [
-                'status_pengajuan' => $assignment?->examRequest?->statusLabel() ?? 'Belum diajukan',
-                'jadwal_ujian' => $assignment?->exam?->scheduleLabel() ?? 'Belum dijadwalkan',
-            ];
-        }
-
-        if ($role === 'pembimbing_dalam') {
-            $lecturerId = $request->user()->lecturer?->id;
-
-            if (! $lecturerId) {
-                return ['ujian_terjadwal' => 0];
-            }
-
-            return ['ujian_terjadwal' => KpExam::where('supervisor_id', $lecturerId)->where('status', 'dijadwalkan')->count()];
-        }
-
-        if ($role === 'penguji') {
-            $lecturerId = $request->user()->lecturer?->id;
-
-            if (! $lecturerId) {
-                return ['ujian_ditugaskan' => 0, 'ujian_mendatang' => 0];
-            }
-
-            return [
-                'ujian_ditugaskan' => KpExam::query()->forExaminer($lecturerId)->count(),
-                'ujian_mendatang' => KpExam::query()->forExaminer($lecturerId)->where('status', 'dijadwalkan')->count(),
-            ];
+        if ($role === 'mahasiswa' && filled($request->user()->core_user_id)) {
+            return ['sidang_mendatang' => PkpaCompreSession::verified()
+                ->whereHas('enrollment', fn ($q) => $q->where('core_user_id', $request->user()->core_user_id)
+                    ->whereNull('deleted_at')->whereIn('status', ['active', 'completed']))
+                ->where('starts_at', '>=', now())->count()];
         }
 
         return null;
     }
 
-    private function scoreStats(string $role, Request $request): ?array
+    private function legacyScoreStats(): array
     {
-        if (in_array($role, ['admin', 'koordinator_kp'], true)) {
-            return [
-                'belum_lengkap' => KpAssignment::whereDoesntHave('finalScore', fn ($q) => $q->whereIn('status', ['locked', 'published']))->count(),
-                'siap_finalisasi' => KpFinalScore::where('status', 'calculated')->count(),
-                'sudah_publish' => KpFinalScore::where('status', 'published')->count(),
-            ];
-        }
-
-        if ($role === 'mahasiswa') {
-            $assignment = $request->user()->student?->assignments()->whereIn('status', ['aktif', 'berjalan', 'selesai'])->latest()->first();
-            return ['status_nilai' => $assignment?->finalScore?->statusLabel() ?? 'Belum tersedia'];
-        }
-
-        if ($role === 'pembimbing_dalam') {
-            $lecturerId = $request->user()->lecturer?->id;
-
-            if (! $lecturerId) {
-                return ['belum_submit' => 0];
-            }
-
-            return ['belum_submit' => KpAssignment::where('internal_supervisor_id', $lecturerId)->whereIn('status', ['aktif', 'berjalan'])->whereDoesntHave('scores', fn ($q) => $q->where('assessor_type', 'pembimbing_dalam')->whereIn('status', ['submitted', 'locked']))->count()];
-        }
-
-        if ($role === 'pembimbing_lapangan') {
-            $fieldSupervisorId = $request->user()->fieldSupervisor?->id;
-
-            if (! $fieldSupervisorId) {
-                return ['belum_submit' => 0];
-            }
-
-            return ['belum_submit' => KpAssignment::where('field_supervisor_id', $fieldSupervisorId)->whereIn('status', ['aktif', 'berjalan'])->whereDoesntHave('scores', fn ($q) => $q->where('assessor_type', 'pembimbing_lapangan')->whereIn('status', ['submitted', 'locked']))->count()];
-        }
-
-        if ($role === 'penguji') {
-            $lecturerId = $request->user()->lecturer?->id;
-
-            if (! $lecturerId) {
-                return ['ujian_belum_submit' => 0];
-            }
-
-            return ['ujian_belum_submit' => KpExam::query()->forExaminer($lecturerId)->whereDoesntHave('scores', fn ($q) => $q->where('assessor_type', 'penguji')->where('assessor_user_id', $request->user()->id)->whereIn('status', ['submitted', 'locked']))->count()];
-        }
-
-        return null;
+        return [
+            'belum_lengkap' => KpAssignment::whereDoesntHave('finalScore', fn ($q) => $q->whereIn('status', ['locked', 'published']))->count(),
+            'siap_finalisasi' => KpFinalScore::where('status', 'calculated')->count(),
+            'sudah_publish' => KpFinalScore::where('status', 'published')->count(),
+        ];
     }
 }

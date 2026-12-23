@@ -38,8 +38,15 @@
             @csrf
             <input type="hidden" name="pkpa_program_id" value="{{ $programId }}">
             <div class="grid gap-4 md:grid-cols-2">
-                @foreach(['examiner_name' => 'Nama penguji', 'institution' => 'Instansi', 'contact' => 'Kontak (opsional)', 'exam_label' => 'Nama sidang'] as $field => $label)
-                    <label class="block text-sm font-semibold">{{ $label }}<input name="{{ $field }}" value="{{ old($field, $field === 'exam_label' ? 'Sidang Komprehensif PKPA Tahap I' : '') }}" maxlength="{{ $field === 'exam_label' ? 150 : 200 }}" @required($field !== 'contact') class="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
+                <label class="block text-sm font-semibold">Tahap sidang
+                    <select name="stage" required class="si-input min-h-11">
+                        @foreach(['I', 'II'] as $stage)
+                            <option value="{{ $stage }}" @selected(old('stage', 'I') === $stage)>Tahap {{ $stage }}: {{ \App\Support\PkpaComprePolicy::domainLabel($stage) }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                @foreach(['examiner_name' => 'Nama penguji', 'institution' => 'Instansi', 'contact' => 'Kontak (opsional)'] as $field => $label)
+                    <label class="block text-sm font-semibold">{{ $label }}<input name="{{ $field }}" value="{{ old($field) }}" maxlength="200" @required($field !== 'contact') class="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
                 @endforeach
                 <label class="block text-sm font-semibold">Tanggal sidang<input type="date" name="exam_date" value="{{ old('exam_date') }}" required class="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2"></label>
                 <label class="block text-sm font-semibold">Tautan berlaku sampai (WIB)<input type="datetime-local" name="expires_at" value="{{ old('expires_at') }}" required class="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2"></label>

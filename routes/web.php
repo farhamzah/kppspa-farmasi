@@ -135,7 +135,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/profile/core-avatar', [ProfileController::class, 'coreAvatar'])->name('profile.core-avatar.show');
 
     Route::middleware('role.selected')->group(function () {
-        Route::prefix('penilaian-kompre')->name('pkpa-compre.internal.')->middleware('role:pembimbing_dalam,penguji')->group(function () {
+        Route::prefix('penilaian-kompre')->name('pkpa-compre.internal.')->middleware('role:penguji')->group(function () {
             Route::get('/', [\App\Http\Controllers\PkpaCompreInternalController::class, 'index'])->name('index');
             Route::get('{score}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'show'])->name('show');
             Route::get('{score}/portofolio/{document}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'portfolio'])->whereNumber(['score', 'document'])->middleware('throttle:pkpa-downloads')->name('portfolio');
@@ -169,6 +169,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         });
 
         Route::middleware('role:admin,koordinator_kp')->prefix('management')->name('management.')->group(function () {
+            Route::get('pkpa-rekap-nilai', \App\Http\Controllers\Management\PkpaEvaluationReportController::class)->name('pkpa-evaluation.index');
+            Route::get('pkpa-rekap-nilai/{format}', \App\Http\Controllers\Management\PkpaEvaluationReportController::class)
+                ->whereIn('format', ['excel', 'pdf'])->middleware('throttle:pkpa-downloads')->name('pkpa-evaluation.download');
             Route::prefix('pkpa-kompre-jadwal')->name('pkpa-compre.sessions.')->group(function () {
                 Route::get('/', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'index'])->name('index');
                 Route::post('/', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'store'])->name('store');
