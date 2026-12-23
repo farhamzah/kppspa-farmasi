@@ -17,6 +17,10 @@ class PkpaPortfolioReviewController extends Controller
 
     public function index(Request $request)
     {
+        if (PkpaRotationPortfolio::usesUploadReview()) {
+            return $this->uploads($request);
+        }
+
         $runs = PkpaRotationRun::query()
             ->forSupervisor('internal', $request->user()->core_user_id)
             ->whereNull('cancelled_at')
@@ -44,8 +48,58 @@ class PkpaPortfolioReviewController extends Controller
         return view('internal-supervisor.pkpa-portfolios.index', compact('runs', 'pagination', 'status'));
     }
 
+    private function uploads(Request $request)
+    {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'venue' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:all,ready,revision,approved'],
+        ]);
+        $status = $filters['status'] ?? 'ready';
+        $search = mb_strtolower(trim($filters['q'] ?? ''));
+        $runs = PkpaRotationRun::query()
+            ->forSupervisor('internal', $request->user()->core_user_id)
+            ->whereNull('cancelled_at')->whereNotIn('status', ['cancelled', 'superseded'])
+            ->whereHas('currentPortfolio.latestSignedDocument')
+            ->with(['practiceDomain', 'practiceDomainOption', 'practiceSite.practiceDomainOption', 'enrollment', 'currentPortfolio.latestSignedDocument'])
+            ->orderBy('scheduled_start_date')->orderBy('id')->get();
+
+        $states = [];
+        foreach ($runs as $run) {
+            $portfolio = $run->currentPortfolio;
+            $portfolio->setRelation('rotationRun', $run);
+            $states[$run->id] = $portfolio->uploadReviewState();
+        }
+        $runs = $runs->filter(fn ($run) => $states[$run->id] !== null);
+        $venues = $runs->map(fn ($run) => $run->assessmentVenue())->unique();
+        $runs = $runs->filter(fn ($run) => (empty($filters['venue']) || $run->assessmentVenue() === $filters['venue'])
+            && ($search === '' || str_contains(mb_strtolower($run->studentDisplayName().' '.$run->studentDisplaySecondary().' '.$run->practiceSite?->name), $search)));
+        $counts = $runs->countBy(fn ($run) => $states[$run->id])->all();
+        $counts['all'] = $runs->count();
+        if ($status !== 'all') {
+            $runs = $runs->filter(fn ($run) => $states[$run->id] === $status);
+        }
+        $page = max(1, $request->integer('page', 1));
+        $pagination = new LengthAwarePaginator($runs->values()->forPage($page, 50)->values(), $runs->count(), 50, $page,
+            ['path' => $request->url(), 'query' => $request->query()]);
+
+        return view('internal-supervisor.pkpa-portfolios.uploads', compact('pagination', 'states', 'counts', 'status', 'venues', 'filters'));
+    }
+
     public function show(Request $request, PkpaRotationPortfolio $portfolio)
     {
+        if (PkpaRotationPortfolio::usesUploadReview()) {
+            $run = PkpaRotationRun::forSupervisor('internal', $request->user()->core_user_id)
+                ->whereNull('cancelled_at')->whereNotIn('status', ['cancelled', 'superseded'])
+                ->find($portfolio->pkpa_rotation_run_id);
+            abort_unless($run, 403);
+            $portfolio->setRelation('rotationRun', $run);
+            $state = $portfolio->uploadReviewState();
+            abort_unless($state, 404);
+
+            return view('internal-supervisor.pkpa-portfolios.pdf', compact('portfolio', 'state', 'run'));
+        }
+
         abort_unless($this->portfolios->canAccess($portfolio, $request->user()), 403);
 
         $portfolio = $this->portfolios->syncProgress($portfolio->fresh());
@@ -55,17 +109,18 @@ class PkpaPortfolioReviewController extends Controller
 
     public function approve(Request $request, PkpaRotationPortfolio $portfolio)
     {
-        $this->portfolios->review($portfolio, 'internal', 'approve', $request->string('comments')->toString(), $request->user());
+        $request->validate(['comments' => ['nullable', 'string', 'max:1000'], 'document_id' => ['nullable', 'integer']]);
+        $this->portfolios->review($portfolio, 'internal', 'approve', $request->string('comments')->toString(), $request->user(), $request->integer('document_id'));
 
         return back()->with('status', 'Portofolio disetujui Pembimbing Dalam.');
     }
 
     public function revision(Request $request, PkpaRotationPortfolio $portfolio)
     {
-        $data = $request->validate(['comments' => ['required', 'string', 'max:1000']]);
-        $this->portfolios->review($portfolio, 'internal', 'revision_requested', $data['comments'], $request->user());
+        $data = $request->validate(['comments' => ['required', 'string', 'max:1000'], 'document_id' => ['nullable', 'integer']]);
+        $this->portfolios->review($portfolio, 'internal', 'revision_requested', $data['comments'], $request->user(), $request->integer('document_id'));
 
-        return back()->with('status', 'Revisi akademik diminta.');
+        return back()->with('status', 'Permintaan revisi portofolio dikirim ke mahasiswa.');
     }
 
     public function bulkApprove(Request $request)
@@ -73,6 +128,8 @@ class PkpaPortfolioReviewController extends Controller
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:100'],
             'ids.*' => ['required', 'integer', 'distinct'],
+            'documents' => ['sometimes', 'array', 'max:100'],
+            'documents.*' => ['integer'],
             'comments' => ['nullable', 'string', 'max:1000'],
         ]);
         DB::transaction(function () use ($request, $data) {
@@ -81,7 +138,7 @@ class PkpaPortfolioReviewController extends Controller
                 throw ValidationException::withMessages(['ids' => 'Sebagian portofolio tidak tersedia. Muat ulang antrean.']);
             }
             foreach ($portfolios as $portfolio) {
-                $this->portfolios->review($portfolio, 'internal', 'approve', $data['comments'] ?? '', $request->user());
+                $this->portfolios->review($portfolio, 'internal', 'approve', $data['comments'] ?? '', $request->user(), (int) ($data['documents'][$portfolio->id] ?? 0));
             }
         });
 

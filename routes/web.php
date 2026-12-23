@@ -102,6 +102,7 @@ Route::prefix('penguji-kompre')->name('pkpa-compre.external.')->middleware('thro
     Route::get('akses/{token}', [\App\Http\Controllers\PkpaCompreExternalController::class, 'open'])->where('token', '[A-Za-z0-9]{64}')->name('open');
     Route::get('/', [\App\Http\Controllers\PkpaCompreExternalController::class, 'index'])->name('index');
     Route::get('nilai/{score}', [\App\Http\Controllers\PkpaCompreExternalController::class, 'show'])->whereNumber('score')->name('score');
+    Route::get('nilai/{score}/portofolio/{document}', [\App\Http\Controllers\PkpaCompreExternalController::class, 'portfolio'])->whereNumber(['score', 'document'])->name('portfolio');
     Route::post('nilai/{score}', [\App\Http\Controllers\PkpaCompreExternalController::class, 'save'])->whereNumber('score')->name('save');
     Route::post('keluar', [\App\Http\Controllers\PkpaCompreExternalController::class, 'close'])->name('close');
 });
@@ -137,6 +138,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::prefix('penilaian-kompre')->name('pkpa-compre.internal.')->middleware('role:pembimbing_dalam,penguji')->group(function () {
             Route::get('/', [\App\Http\Controllers\PkpaCompreInternalController::class, 'index'])->name('index');
             Route::get('{score}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'show'])->name('show');
+            Route::get('{score}/portofolio/{document}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'portfolio'])->whereNumber(['score', 'document'])->middleware('throttle:pkpa-downloads')->name('portfolio');
             Route::post('{score}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'save'])->name('save');
         });
         Route::get('/dashboard', [DashboardController::class, 'redirect'])->name('dashboard');

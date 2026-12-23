@@ -230,14 +230,14 @@ class Tahap14PkpaPortfolioBuilderTest extends TestCase
             'signed_file' => $this->signedPdfFixture(), 'signatures_confirmed' => 1,
         ])->assertSessionHasNoErrors();
         $this->assertTrue($service->completeness($portfolio->fresh())['ready_to_submit']);
-        $service->submit($portfolio->fresh(), $this->student);
+        $document = $portfolio->fresh()->latestSignedDocument;
         $this->assertSame('submitted_to_internal_supervisor', $portfolio->fresh()->status);
         $this->actingAs($this->fieldSupervisor)->withSession(['active_role' => 'pembimbing_lapangan'])
             ->post(route('field-supervisor.pkpa-portfolios.verify', $portfolio), ['comments' => 'Tidak boleh memvalidasi.'])
             ->assertSessionHasErrors('portfolio');
         $this->assertSame('submitted_to_internal_supervisor', $portfolio->fresh()->status);
         $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
-            ->post(route('internal-supervisor.pkpa-portfolios.bulk-approve'), ['ids' => [$portfolio->id]])
+            ->post(route('internal-supervisor.pkpa-portfolios.bulk-approve'), ['ids' => [$portfolio->id], 'documents' => [$portfolio->id => $document->id]])
             ->assertSessionHasNoErrors();
         $this->assertSame('approved', $portfolio->fresh()->status);
         $this->post(route('internal-supervisor.pkpa-portfolios.bulk-approve'), ['ids' => [$portfolio->id]])
@@ -247,6 +247,81 @@ class Tahap14PkpaPortfolioBuilderTest extends TestCase
             'reviewer_type' => 'internal',
             'reviewer_core_user_id' => $this->internalSupervisor->core_user_id,
         ]);
+    }
+
+    public function test_pdf_review_without_builder_input_supports_revision_and_protects_the_reviewed_version(): void
+    {
+        config(['my_pkpa.preceptor_document_validation_enabled' => false, 'my_pkpa.portfolio_signed_pdf_required' => true]);
+        $service = app(PkpaPortfolioBuilderService::class);
+        $portfolio = $service->ensureForRun($this->run, $this->student);
+        $url = route('student.pkpa-portfolios.signed-document.store', $portfolio);
+        $queue = route('internal-supervisor.pkpa-portfolios.index');
+        $show = route('internal-supervisor.pkpa-portfolios.show', $portfolio);
+        $approve = route('internal-supervisor.pkpa-portfolios.approve', $portfolio);
+        $revision = route('internal-supervisor.pkpa-portfolios.revision', $portfolio);
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
+            ->get(route('student.pkpa-portfolios.index'))->assertOk()->assertSee('Unggah PDF');
+        $this->get(route('student.pkpa-portfolios.index', ['run' => $this->run->id]))
+            ->assertRedirect(route('student.pkpa-portfolios.show', $portfolio));
+        $this->get(route('student.pkpa-portfolios.show', $portfolio))->assertOk()->assertSee('Unggah &amp; Kirim', false)
+            ->assertDontSee('Pemeriksaan Kelengkapan');
+        $this->post($url, ['signed_file' => $this->signedPdfFixture(), 'signatures_confirmed' => 1])->assertSessionHasNoErrors();
+        $first = $portfolio->fresh()->latestSignedDocument;
+        $this->assertNull($portfolio->fresh()->integrity_acknowledged_at);
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get($queue)->assertOk()->assertSee('Periksa PDF')->assertSee('documents['.$portfolio->id.']');
+        $this->get($show)->assertOk()->assertSee(route('pkpa-signed-documents.show', $first))->assertSee('Setujui PDF')
+            ->assertDontSee('Belum ada isi');
+        $this->post($revision, ['document_id' => $first->id])->assertSessionHasErrors('comments');
+        $this->post($revision, ['document_id' => $first->id, 'comments' => 'Tanda tangan kurang jelas.'])->assertSessionHasNoErrors();
+        $this->get($queue)->assertOk()->assertDontSee('Periksa PDF');
+        $this->get($queue.'?status=revision')->assertOk()->assertSee('Lihat PDF');
+        $this->post($approve, ['document_id' => $first->id])->assertSessionHasErrors('status');
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
+            ->get(route('student.pkpa-portfolios.show', $portfolio))->assertOk()->assertSee('Tanda tangan kurang jelas.');
+        $this->post(route('student.pkpa-portfolios.submit', $portfolio))->assertSessionHasErrors('portfolio');
+        $this->post($url, ['signed_file' => $this->signedPdfFixture(), 'signatures_confirmed' => 1])->assertSessionHasNoErrors();
+        $second = $portfolio->fresh()->latestSignedDocument;
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->post($approve, ['document_id' => $first->id])->assertSessionHasErrors('document_id');
+        $this->post(route('internal-supervisor.pkpa-portfolios.bulk-approve'), [
+            'ids' => [$portfolio->id], 'documents' => [$portfolio->id => $first->id],
+        ])->assertSessionHasErrors('document_id');
+        $this->get($show)->assertOk()->assertSee(route('pkpa-signed-documents.show', $second));
+        $this->post($approve, ['document_id' => $second->id])->assertSessionHasNoErrors();
+        $this->get($show)->assertOk()->assertDontSee('Setujui PDF')->assertSee('Disetujui');
+        $this->assertSame('approved', $portfolio->fresh()->status);
+        $this->assertSame(2, $portfolio->signedDocuments()->count());
+        $this->assertSame(2, $portfolio->reviews()->count());
+    }
+
+    public function test_only_existing_uploads_are_reviewable_even_for_old_drafts_and_only_by_assigned_supervisor(): void
+    {
+        config(['my_pkpa.preceptor_document_validation_enabled' => false, 'my_pkpa.portfolio_signed_pdf_required' => true]);
+        $service = app(PkpaPortfolioBuilderService::class);
+        $portfolio = $service->ensureForRun($this->run, $this->student);
+        $queue = route('internal-supervisor.pkpa-portfolios.index');
+        $show = route('internal-supervisor.pkpa-portfolios.show', $portfolio);
+        $approve = route('internal-supervisor.pkpa-portfolios.approve', $portfolio);
+        $portfolio->update(['status' => 'submitted_to_internal_supervisor']);
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get($queue.'?status=all')->assertOk()->assertDontSee('Periksa PDF');
+        $this->get($show)->assertNotFound();
+        $this->post($approve)->assertSessionHasErrors('status');
+        $documents = app(PkpaPortfolioSignedDocumentService::class);
+        $doc = $documents->store($portfolio, $this->signedPdfFixture(), $this->student);
+        $portfolio->update(['status' => 'draft', 'integrity_acknowledged_at' => now()]);
+        $this->assertSame($doc->id, $documents->currentDocument($portfolio)->id);
+        $this->get($queue)->assertOk()->assertSee('Periksa PDF');
+        $this->assertSame('draft', $portfolio->fresh()->status);
+        $other = $this->makeUser('other-pd@test.local', ['pembimbing_dalam'], 'OTHER-PD');
+        $this->actingAs($other)->withSession(['active_role' => 'pembimbing_dalam'])->get($show)->assertForbidden();
+        $this->post($approve, ['document_id' => $doc->id])->assertSessionHasErrors('authorization');
+        Storage::disk('local')->delete($doc->path);
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get($queue)->assertOk()->assertDontSee('Periksa PDF');
+        $this->post($approve, ['document_id' => $doc->id])->assertSessionHasErrors('status');
+        $this->assertSame(0, $portfolio->reviews()->count());
     }
 
     public function test_internal_validation_switch_is_previewable_idempotent_and_preserves_final_decisions(): void

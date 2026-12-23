@@ -12,6 +12,43 @@ class PkpaRotationPortfolio extends Model
 {
     use SoftDeletes;
 
+    public static function usesUploadReview(): bool
+    {
+        return config('my_pkpa.portfolio_signed_pdf_required') && ! config('my_pkpa.preceptor_document_validation_enabled');
+    }
+
+    public function acceptsUpload(): bool
+    {
+        return $this->is_current && ! $this->locked_at && in_array($this->status, [
+            'draft', 'in_progress', 'field_revision_requested', 'internal_revision_requested',
+            'submitted_to_field_supervisor', 'field_verified', 'submitted_to_internal_supervisor',
+        ], true) && $this->rotationRun && ! $this->rotationRun->cancelled_at
+            && ! in_array($this->rotationRun->status, ['cancelled', 'superseded'], true);
+    }
+
+    public function uploadReviewState(): ?string
+    {
+        if (! $this->is_current || ! $this->latestSignedDocument?->available()) {
+            return null;
+        }
+        if (in_array($this->status, ['approved', 'locked', 'published'], true)) {
+            return 'approved';
+        }
+        if (! $this->acceptsUpload()) {
+            return null;
+        }
+
+        // Older signed uploads were saved separately from the online form submission.
+        return in_array($this->status, ['field_revision_requested', 'internal_revision_requested'], true)
+            ? 'revision' : 'ready';
+    }
+
+    public const UPLOAD_LABELS = [
+        'ready' => 'Menunggu pemeriksaan',
+        'revision' => 'Perlu revisi',
+        'approved' => 'Disetujui',
+    ];
+
     public static function internalReviewStatuses(): array
     {
         return config('my_pkpa.preceptor_document_validation_enabled')

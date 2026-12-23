@@ -25,11 +25,15 @@ class PkpaPortfolioController extends Controller
 
     public function index(Request $request)
     {
-        $runs = PkpaRotationRun::with(['program', 'practiceDomain', 'practiceDomainOption', 'practiceSite'])
+        $runs = PkpaRotationRun::with(['program', 'practiceDomain', 'practiceDomainOption', 'practiceSite', 'currentPortfolio.latestSignedDocument'])
             ->forStudent($request->user()->core_user_id)
+            ->whereNull('cancelled_at')->whereNotIn('status', ['cancelled', 'superseded'])
             ->latest()
             ->get();
         $supportedRuns = $runs->filter(function (PkpaRotationRun $run) {
+            if (PkpaRotationPortfolio::usesUploadReview() && $run->currentPortfolio) {
+                return true;
+            }
             return (PkpaApotekPortfolio::isApotekCode($run->practiceDomain?->code)
                 || PkpaHospitalPortfolio::isHospitalCode($run->practiceDomain?->code)
                 || PkpaIndustryPortfolio::isIndustryCode($run->practiceDomain?->code)
@@ -49,6 +53,15 @@ class PkpaPortfolioController extends Controller
                     })
                     ->exists();
         });
+        if (PkpaRotationPortfolio::usesUploadReview()) {
+            $portfolios = $supportedRuns->sortBy('scheduled_start_date')->map(fn ($run) =>
+                ($run->currentPortfolio ?? $this->portfolios->ensureForRun($run, $request->user()))->setRelation('rotationRun', $run));
+            if ($request->filled('run') && ($selected = $portfolios->firstWhere('pkpa_rotation_run_id', $request->integer('run')))) {
+                return redirect()->route('student.pkpa-portfolios.show', $selected);
+            }
+
+            return view('student.pkpa-portfolios.uploads', compact('portfolios'));
+        }
         $items = $supportedRuns->map(fn ($run) => $this->portfolios->ensureForRun($run, $request->user())->setRelation('rotationRun', $run));
 
         return view('student.pkpa-portfolios.index', [
@@ -61,6 +74,10 @@ class PkpaPortfolioController extends Controller
     public function show(Request $request, PkpaRotationPortfolio $portfolio)
     {
         abort_unless($this->portfolios->canAccess($portfolio, $request->user()), 403);
+        if (PkpaRotationPortfolio::usesUploadReview() && ! $request->boolean('editor') && ! $request->filled('report')) {
+            return view('student.pkpa-portfolios.upload', ['portfolio' => $portfolio->load('reviews', 'latestSignedDocument')]);
+        }
+
         $portfolio = $this->portfolios->syncProgress($portfolio->fresh(['template.sections', 'sectionRecords', 'caseReports', 'weeklyReflections', 'selfAssessments', 'documentationItems', 'reviews', 'exportVersions']));
 
         return view('student.pkpa-portfolios.show', compact('portfolio'));

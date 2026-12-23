@@ -443,6 +443,9 @@ class PkpaPortfolioBuilderService
     public function submit(PkpaRotationPortfolio $portfolio, User $actor): PkpaRotationPortfolio
     {
         $this->ensureStudentOwns($portfolio, $actor);
+        if (PkpaRotationPortfolio::usesUploadReview()) {
+            throw ValidationException::withMessages(['portfolio' => 'Unggah PDF bertanda tangan untuk mengirim portofolio ke Pembimbing Dalam.']);
+        }
         $this->ensurePortfolioEditable($portfolio);
         $progress = $this->completeness($portfolio->fresh());
         if (! $progress['ready_to_submit']) {
@@ -458,10 +461,11 @@ class PkpaPortfolioBuilderService
         return $portfolio->fresh();
     }
 
-    public function review(PkpaRotationPortfolio $portfolio, string $reviewerType, string $action, string $comments, User $actor): PkpaPortfolioReview
+    public function review(PkpaRotationPortfolio $portfolio, string $reviewerType, string $action, string $comments, User $actor, ?int $documentId = null): PkpaPortfolioReview
     {
-        return DB::transaction(function () use ($portfolio, $reviewerType, $action, $comments, $actor) {
+        return DB::transaction(function () use ($portfolio, $reviewerType, $action, $comments, $actor, $documentId) {
             $portfolio = PkpaRotationPortfolio::whereKey($portfolio->id)->lockForUpdate()->firstOrFail();
+            $pdfReview = $reviewerType === 'internal' && PkpaRotationPortfolio::usesUploadReview();
             if ($reviewerType === 'field') {
                 if (! config('my_pkpa.preceptor_document_validation_enabled')) {
                     throw ValidationException::withMessages(['portfolio' => 'Pemeriksaan portofolio dilakukan oleh Pembimbing Dalam.']);
@@ -476,7 +480,15 @@ class PkpaPortfolioBuilderService
             } else {
                 throw ValidationException::withMessages(['reviewer_type' => 'Pemeriksa tidak valid.']);
             }
-            if ($portfolio->status !== $expectedStatus && ! ($reviewerType === 'internal'
+            if ($pdfReview) {
+                if ($portfolio->uploadReviewState() !== 'ready') {
+                    throw ValidationException::withMessages(['status' => 'PDF tidak tersedia atau sudah diperiksa. Muat ulang antrean.']);
+                }
+                $signedDocument = $portfolio->latestSignedDocument;
+                if ($signedDocument->id !== $documentId) {
+                    throw ValidationException::withMessages(['document_id' => 'Versi PDF berubah. Periksa unggahan terbaru sebelum memberi keputusan.']);
+                }
+            } elseif ($portfolio->status !== $expectedStatus && ! ($reviewerType === 'internal'
                 && ! config('my_pkpa.preceptor_document_validation_enabled')
                 && in_array($portfolio->status, ['submitted_to_field_supervisor', 'field_verified'], true))) {
                 throw ValidationException::withMessages([
@@ -491,7 +503,7 @@ class PkpaPortfolioBuilderService
             if ($action === 'revision_requested' && blank($comments)) {
                 throw ValidationException::withMessages(['comments' => 'Catatan revisi wajib diisi.']);
             }
-            if (in_array($action, ['verify', 'approve'], true)) {
+            if (! $pdfReview && in_array($action, ['verify', 'approve'], true)) {
                 if ($this->portfolioPrivacyFindings($portfolio) !== []) {
                     throw ValidationException::withMessages(['privacy' => 'Masih ada temuan privasi pasien. Minta mahasiswa memperbaiki portofolio.']);
                 }
@@ -513,7 +525,7 @@ class PkpaPortfolioBuilderService
                 'reviewed_at' => now(),
             ]);
 
-            if ($signedDocument = $portfolio->signedDocuments()->latest('version_number')->first()) {
+            if ($signedDocument = $portfolio->latestSignedDocument) {
                 app(PkpaAuditService::class)->record($actor, 'portfolio_signed_document_reviewed', $review, null, [
                     'signed_document_id' => $signedDocument->id,
                     'version_number' => $signedDocument->version_number,
@@ -536,8 +548,14 @@ class PkpaPortfolioBuilderService
                 $updates = ['status' => 'internal_revision_requested'];
             }
 
+            if ($pdfReview && ! $portfolio->submitted_at) {
+                $updates['submitted_at'] = $signedDocument->created_at;
+                $updates['submitted_by_core_user_id'] = $signedDocument->uploaded_by_core_user_id;
+            }
             $portfolio->update($updates);
-            $this->syncProgress($portfolio->fresh());
+            if (! $pdfReview) {
+                $this->syncProgress($portfolio->fresh());
+            }
 
             return $review;
         });
@@ -546,6 +564,9 @@ class PkpaPortfolioBuilderService
     public function submitToInternal(PkpaRotationPortfolio $portfolio, User $actor): PkpaRotationPortfolio
     {
         $this->ensureStudentOwns($portfolio, $actor);
+        if (PkpaRotationPortfolio::usesUploadReview()) {
+            throw ValidationException::withMessages(['portfolio' => 'Pemeriksaan menggunakan PDF terbaru yang diunggah.']);
+        }
         if ($portfolio->status !== 'field_verified') {
             throw ValidationException::withMessages(['status' => 'Portofolio harus diverifikasi Preseptor terlebih dahulu.']);
         }
@@ -570,7 +591,8 @@ class PkpaPortfolioBuilderService
             'comments' => $reason,
             'reviewed_at' => now(),
         ]);
-        $portfolio->update(['status' => 'in_progress', 'locked_at' => null, 'locked_by_core_user_id' => null]);
+        $needsUpload = PkpaRotationPortfolio::usesUploadReview() && $portfolio->signedDocuments()->exists();
+        $portfolio->update(['status' => $needsUpload ? 'internal_revision_requested' : 'in_progress', 'locked_at' => null, 'locked_by_core_user_id' => null]);
 
         $portfolio->update([
             'submitted_at' => null,
@@ -938,6 +960,15 @@ class PkpaPortfolioBuilderService
 
     private function publicationSnapshot(PkpaRotationPortfolio $portfolio): array
     {
+        if (PkpaRotationPortfolio::usesUploadReview() && $portfolio->latestSignedDocument) {
+            return [
+                'identity' => $portfolio->identity_snapshot,
+                'placement' => $portfolio->placement_snapshot,
+                'signed_document' => $portfolio->latestSignedDocument->only(['id', 'version_number', 'checksum', 'download_filename']),
+                'published_at' => now()->toIso8601String(),
+            ];
+        }
+
         return [
             'identity' => $portfolio->identity_snapshot,
             'placement' => $portfolio->placement_snapshot,

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PkpaCompreExternalScore;
 use App\Services\PkpaCompreExternalService;
+use App\Services\PkpaComprePortfolioReadiness;
 use App\Support\PkpaComprePolicy;
 use Illuminate\Http\Request;
 
@@ -18,12 +19,14 @@ class PkpaCompreInternalController extends Controller
         ]);
     }
 
-    public function show(Request $request, PkpaCompreExternalScore $score)
+    public function show(Request $request, PkpaCompreExternalScore $score, PkpaComprePortfolioReadiness $reports)
     {
         $this->authorizeScore($request, $score);
         $session = $score->compreSession;
 
         return view('internal-supervisor.pkpa-compre.score', [
+            'portfolioPdfs' => $reports->examinerPdfs($session, $score->panel_slot),
+            'portfolioRoute' => 'pkpa-compre.internal.portfolio',
             'score' => $score, 'examLabel' => 'Sidang Komprehensif Tahap '.$session->stage,
             'assessorName' => $score->assessor_name_snapshot,
             'assignmentLabel' => PkpaComprePolicy::coverage($session, $score->panel_slot),
@@ -31,6 +34,15 @@ class PkpaCompreInternalController extends Controller
             'backUrl' => route('pkpa-compre.internal.index'), 'saveUrl' => route('pkpa-compre.internal.save', $score),
             'correctionReason' => $score->status === 'correction' ? $score->events()->where('action', 'reopened')->first()?->reason : null,
         ]);
+    }
+
+    public function portfolio(Request $request, PkpaCompreExternalScore $score, int $document, PkpaComprePortfolioReadiness $reports)
+    {
+        $this->authorizeScore($request, $score);
+        $pdf = $reports->examinerPdfs($score->compreSession, $score->panel_slot)->firstWhere('id', $document);
+        abort_unless($pdf, 404);
+
+        return $pdf->pdfResponse();
     }
 
     public function save(Request $request, PkpaCompreExternalScore $score, PkpaCompreExternalService $service)

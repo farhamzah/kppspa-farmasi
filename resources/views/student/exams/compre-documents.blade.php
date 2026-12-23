@@ -26,7 +26,9 @@
                             <p class="mt-1 text-sm text-slate-600">{{ $run ? 'Belum diunggah' : 'Rotasi belum tersedia' }}</p>
                         @endif
                     </div>
-                    @if($run && ! $signed)
+                    @if($run && $reports !== null && ! $document && \App\Models\PkpaRotationPortfolio::usesUploadReview())
+                        <a class="inline-flex shrink-0 rounded-md border border-cyan-700 px-3 py-2 text-sm font-semibold text-cyan-800" href="{{ route('student.pkpa-portfolios.index', ['run' => $run->id]) }}">Siapkan Laporan Portofolio</a>
+                    @elseif($run && ! $signed)
                         <a class="inline-flex shrink-0 rounded-md border border-cyan-700 px-3 py-2 text-sm font-semibold text-cyan-800" href="{{ route('student.pkpa-academics.show', ['run' => $run, 'asal' => 'sidang']) }}#laporan-rotasi">{{ $document ? 'Buka Laporan Portofolio' : 'Siapkan Laporan Portofolio' }}</a>
                     @endif
                 </section>

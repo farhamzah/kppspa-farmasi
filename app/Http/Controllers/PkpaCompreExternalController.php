@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PkpaCompreExaminerLink;
 use App\Services\PkpaCompreExternalService;
+use App\Services\PkpaComprePortfolioReadiness;
 use App\Support\PkpaComprePolicy;
 use Illuminate\Http\Request;
 
@@ -27,7 +28,7 @@ class PkpaCompreExternalController extends Controller
         ])]);
     }
 
-    public function show(Request $request, int $score)
+    public function show(Request $request, int $score, PkpaComprePortfolioReadiness $reports)
     {
         $link = $this->link($request);
 
@@ -35,11 +36,23 @@ class PkpaCompreExternalController extends Controller
         $session = $score->linkedSession;
 
         return view('external.pkpa-compre.score', ['link' => $link, 'score' => $score,
+            'portfolioPdfs' => $reports->examinerPdfs($session, $session->external_domain),
+            'portfolioRoute' => 'pkpa-compre.external.portfolio',
             'examLabel' => $link->exam_label, 'assessorName' => $link->examiner_name,
             'assignmentLabel' => PkpaComprePolicy::coverage($session, $session->external_domain),
             'schedule' => $session->starts_at->format('d/m/Y H:i').' - '.$session->ends_at->format('H:i').' WIB / '.$session->roomLabel(),
             'backUrl' => route('pkpa-compre.external.index'), 'saveUrl' => route('pkpa-compre.external.save', $score),
             'correctionReason' => $score->status === 'correction' ? $score->events()->where('action', 'reopened')->first()?->reason : null]);
+    }
+
+    public function portfolio(Request $request, int $score, int $document, PkpaComprePortfolioReadiness $reports)
+    {
+        $assigned = $this->link($request)->scores()->findOrFail($score);
+        $session = $assigned->linkedSession()->verified()->firstOrFail();
+        $pdf = $reports->examinerPdfs($session, $session->external_domain)->firstWhere('id', $document);
+        abort_unless($pdf, 404);
+
+        return $pdf->pdfResponse();
     }
 
     public function save(Request $request, int $score, PkpaCompreExternalService $service)

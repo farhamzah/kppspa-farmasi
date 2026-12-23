@@ -306,7 +306,7 @@ class PkpaCompreSessionTest extends TestCase
     {
         $disk = Storage::fake('local');
         PkpaProgram::findOrFail($this->publication->pkpa_program_id)->update(['code' => PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM]);
-        [$data] = $this->fixture();
+        [$data, $token, $users] = $this->fixture();
         $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
         $this->post(route('management.pkpa-compre.sessions.store'), $data)->assertSessionHasNoErrors();
         $session = PkpaCompreSession::sole();
@@ -335,6 +335,10 @@ class PkpaCompreSessionTest extends TestCase
             ->assertSee(route('pkpa-signed-documents.show', $scans['PBF']))->assertDontSee(route('pkpa-signed-documents.show', $oldPbf).'"');
         $this->post(route('management.pkpa-compre.sessions.verify-eligibility', $session), ['intent' => 'submit'])
             ->assertSessionHasErrors('reports');
+        $this->actingAs($student)->withSession(['active_role' => 'mahasiswa'])
+            ->get(route('student.pkpa-exams.index'))->assertOk()
+            ->assertSee(route('student.pkpa-portfolios.index', ['run' => $scans['PEM']->portfolio->pkpa_rotation_run_id]));
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
         $disk->put($path, $pdf);
         $this->get($show)->assertOk()->assertSee('3/3 laporan')->assertSee('Ajukan Sidang');
         $this->get(route('pkpa-signed-documents.show', $scans['PEM']))->assertOk();
@@ -345,10 +349,38 @@ class PkpaCompreSessionTest extends TestCase
         $this->actingAs($this->user('mahasiswa'))->get(route('pkpa-signed-documents.show', $scans['PEM']))->assertForbidden();
         $this->assertSame(0, PkpaCompreSession::verified()->count());
 
+        $internal = $session->internalScores->keyBy('panel_slot');
+        $internalUrl = route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $scans['APT']]);
+        $externalUrl = route('pkpa-compre.external.portfolio', [$session->externalScore, $scans['PBF']]);
+        $this->actingAs($users[0])->withSession(['active_role' => 'penguji'])->get($internalUrl)->assertNotFound();
+        $this->get($externalUrl)->assertStatus(410);
+        $this->get(route('pkpa-compre.external.open', $token))->assertRedirect();
+        $this->get($externalUrl)->assertNotFound();
+
         $this->artisan('pkpa:ajukan-kompre-2026', ['--actor' => $this->coordinator->email, '--apply' => true])
             ->expectsOutput('1 jadwal diajukan. Tidak ada undangan atau tautan yang dikirim.')->assertSuccessful();
         $this->assertSame(['ia' => false, 'safa' => true], $session->fresh()->eligibility_snapshot['checks']);
         $this->assertSame($session->id, PkpaCompreSession::verified()->sole()->id);
+
+        $this->get(route('pkpa-compre.internal.show', $internal['internal_1']))->assertOk()->assertSee($internalUrl)
+            ->assertSee(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $scans['PEM']]))
+            ->assertSee(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $scans['PBF']]));
+        $this->get($internalUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $oldPbf]))->assertNotFound();
+        $this->actingAs($users[1])->withSession(['active_role' => 'penguji'])->get($internalUrl)->assertNotFound();
+        $this->actingAs($users[2])->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get(route('pkpa-compre.internal.portfolio', [$internal['chair'], $scans['PBF']]))->assertOk();
+        $this->get(route('pkpa-compre.external.score', $session->externalScore))->assertOk()->assertSee($externalUrl)
+            ->assertDontSee(route('pkpa-signed-documents.show', $scans['PBF']));
+        $this->get($externalUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('pkpa-compre.external.portfolio', [$session->externalScore, $oldPbf]))->assertNotFound();
+        $this->get(route('pkpa-compre.external.portfolio', [$internal['chair'], $scans['PBF']]))->assertNotFound();
+        $session->update(['external_domain' => 'APT']);
+        $this->get($externalUrl)->assertNotFound();
+        $apotek = route('pkpa-compre.external.portfolio', [$session->externalScore, $scans['APT']]);
+        $this->get($apotek)->assertOk();
+        $session->externalScore->examinerLink->update(['revoked_at' => now()]);
+        $this->get($apotek)->assertStatus(410);
     }
 
     public function test_schedule_report_uses_the_same_filters_for_preview_print_pdf_and_excel(): void

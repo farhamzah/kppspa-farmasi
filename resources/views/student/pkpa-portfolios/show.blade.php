@@ -957,6 +957,9 @@
     </section>
 
     <section class="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
+        @if($portfolio::usesUploadReview())
+            <a href="{{ route('student.pkpa-portfolios.show', $portfolio) }}" class="text-sm font-bold text-cyan-800 underline">Kembali ke unggahan PDF</a>
+        @else
         @include('shared.pkpa-signed-portfolio', ['allowSignedUpload' => true])
         <h2 class="mt-5 text-lg font-black text-slate-950">Pemeriksaan</h2>
         <div class="mt-4 flex flex-wrap gap-3">
@@ -972,6 +975,7 @@
                 <p class="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600">Tidak ada tindakan pengiriman yang diperlukan dari mahasiswa pada tahap ini.</p>
             @endif
         </div>
+        @endif
     </section>
 </div>
 @endsection

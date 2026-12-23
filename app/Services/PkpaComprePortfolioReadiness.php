@@ -31,6 +31,30 @@ class PkpaComprePortfolioReadiness
             ]));
     }
 
+    public function examinerPdfs(PkpaCompreSession $session, string $slot): Collection
+    {
+        $enrollment = $session->enrollment;
+        if ($session->stage !== 'I' || ! $enrollment || $enrollment->trashed()
+            || ! in_array($enrollment->status, ['active', 'completed'], true)) {
+            return collect();
+        }
+
+        $all = $slot === 'chair' || $session->external_domain === PkpaComprePolicy::ALL_DOMAINS;
+        $runs = PkpaRotationRun::query()->forCompreDocuments()
+            ->where('pkpa_program_id', $enrollment->pkpa_program_id)
+            ->where('pkpa_enrollment_id', $enrollment->id)
+            ->whereHas('currentPortfolio', fn ($q) => $q->where('pkpa_enrollment_id', $enrollment->id)
+                ->where('pkpa_program_id', $enrollment->pkpa_program_id)
+                ->whereNotIn('status', ['cancelled', 'superseded'])->whereHas('latestSignedDocument'))
+            ->with('practiceDomain', 'currentPortfolio.latestSignedDocument')
+            ->orderBy('id')->get()->keyBy(fn ($run) => $run->compreVenueCode());
+
+        return collect(PkpaComprePolicy::DOMAINS)
+            ->filter(fn ($name, $code) => $all || $slot === $code)
+            ->map(fn ($name, $code) => $runs->get($code)?->currentPortfolio?->latestSignedDocument)
+            ->filter(fn ($document) => $document?->available());
+    }
+
     public function uploaded(Collection $runs, array $scans): array
     {
         foreach (array_keys(array_diff_key(PkpaComprePolicy::DOMAINS, $scans)) as $code) {

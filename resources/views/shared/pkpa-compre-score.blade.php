@@ -6,6 +6,19 @@
     <p class="mt-1 text-sm text-slate-600">{{ $schedule }}</p>
     @if($locked)<p class="mt-3 text-sm font-semibold text-emerald-800">Dikirim {{ $score->submitted_at?->format('d/m/Y H:i') }} WIB. Koreksi memerlukan pembukaan kembali oleh koordinator.</p>@endif
 </header>
+@if($portfolioPdfs->isNotEmpty())
+    <section class="flex flex-wrap items-center gap-3 border-b border-slate-200 py-4" aria-label="PDF portofolio mahasiswa">
+        <h2 class="mr-1 text-sm font-bold text-slate-800">PDF portofolio</h2>
+        @foreach($portfolioPdfs as $code => $pdf)
+            <a href="{{ route($portfolioRoute, ['score' => $score, 'document' => $pdf]) }}" target="_blank" rel="noopener noreferrer"
+               class="inline-flex min-h-11 items-center gap-2 rounded-md border border-cyan-200 bg-cyan-50 px-3 text-sm font-semibold text-cyan-900 hover:bg-cyan-100">
+                {{ \App\Support\PkpaComprePolicy::DOMAINS[$code] }}
+                <span class="text-xs font-normal">v{{ $pdf->version_number }}</span>
+                <span aria-hidden="true">&nearr;</span><span class="sr-only">Buka PDF di tab baru</span>
+            </a>
+        @endforeach
+    </section>
+@endif
 @if($correctionReason)<div role="status" class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><strong>Catatan koordinator:</strong> {{ $correctionReason }}</div>@endif
 <form method="POST" action="{{ $saveUrl }}" id="score-form" class="pb-6">
     @csrf

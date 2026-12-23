@@ -38,8 +38,12 @@ class PkpaPortfolioSignedDocumentService
     {
         $document = $portfolio->signedDocuments()->latest('version_number')->first();
 
-        return $document && Storage::disk($document->disk)->exists($document->path)
-            && hash_equals($document->content_checksum, $this->contentChecksum($portfolio)) ? $document : null;
+        if (! $document?->available()) {
+            return null;
+        }
+
+        return PkpaRotationPortfolio::usesUploadReview() || hash_equals($document->content_checksum, $this->contentChecksum($portfolio))
+            ? $document : null;
     }
 
     public function filename(PkpaRotationPortfolio $portfolio, int $version): string
@@ -64,10 +68,10 @@ class PkpaPortfolioSignedDocumentService
             return DB::transaction(function () use ($portfolio, $file, $actor, &$path) {
                 $portfolio = PkpaRotationPortfolio::whereKey($portfolio->id)->lockForUpdate()->firstOrFail();
                 $owner = $portfolio->enrollment?->core_user_id ?? $portfolio->rotationRun?->student_core_user_id;
-                if (! $actor->hasRole('mahasiswa') || (string) $owner !== (string) $actor->core_user_id) {
+                if (! $actor->hasRole('mahasiswa') || blank($owner) || (string) $owner !== (string) $actor->core_user_id) {
                     throw ValidationException::withMessages(['authorization' => 'Unggahan hanya dapat dilakukan mahasiswa pemilik.']);
                 }
-                if ($portfolio->locked_at || ! in_array($portfolio->status, ['draft', 'in_progress', 'field_revision_requested', 'internal_revision_requested', 'submitted_to_field_supervisor', 'field_verified', 'submitted_to_internal_supervisor'], true)) {
+                if (! $portfolio->acceptsUpload()) {
                     throw ValidationException::withMessages(['signed_file' => 'Dokumen final sudah dikunci. Hubungi koordinator bila perlu revisi.']);
                 }
                 $version = (int) $portfolio->signedDocuments()->max('version_number') + 1;
@@ -82,6 +86,13 @@ class PkpaPortfolioSignedDocumentService
                     'content_checksum' => $this->contentChecksum($portfolio),
                     'uploaded_by_core_user_id' => $actor->core_user_id, 'signatures_confirmed_at' => now(),
                 ]);
+                if (PkpaRotationPortfolio::usesUploadReview()) {
+                    $portfolio->update([
+                        'status' => 'submitted_to_internal_supervisor',
+                        'submitted_at' => now(),
+                        'submitted_by_core_user_id' => $actor->core_user_id,
+                    ]);
+                }
                 app(PkpaAuditService::class)->record($actor, 'portfolio_signed_document_uploaded', $document, null, ['version_number' => $version, 'checksum' => $document->checksum]);
 
                 return $document;
