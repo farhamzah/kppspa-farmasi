@@ -58,6 +58,22 @@ class PkpaRotationAssessment extends Model
         return $this->hasMany(PkpaRotationComponentScore::class, 'pkpa_rotation_assessment_id');
     }
 
+    public function currentCompletionStatus(): string
+    {
+        if ($this->rotationRun->assessmentBlockReason() !== null) {
+            return 'blocked';
+        }
+
+        $active = $this->componentScores->reject(fn ($score) => $score->assessor?->status === 'replaced');
+        $required = $active->filter(fn ($score) => $score->component?->is_required);
+        $final = ['submitted', 'approved', 'locked'];
+        if ($required->isNotEmpty() && $required->every(fn ($score) => in_array($score->status, $final, true))) {
+            return 'complete';
+        }
+
+        return $active->whereIn('status', ['draft', ...$final])->isNotEmpty() ? 'partially_complete' : 'incomplete';
+    }
+
     public function gradeResult(): HasOne
     {
         return $this->hasOne(PkpaRotationGradeResult::class, 'pkpa_rotation_assessment_id')->latestOfMany();

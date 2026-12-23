@@ -19,6 +19,31 @@ class PkpaAssessmentSchemeService
 
     public function __construct(private readonly PkpaAuditService $audit) {}
 
+    public function ensureVenueScheme(PkpaProgramDomain $domain, User $actor): PkpaAssessmentScheme
+    {
+        $domain = PkpaProgramDomain::lockForUpdate()->findOrFail($domain->id);
+        if ($domain->activeAssessmentScheme) {
+            return $domain->activeAssessmentScheme;
+        }
+
+        $code = $domain->practiceDomain->code;
+        $scheme = $this->createScheme($domain, [
+            'code' => $code.'-PANDUAN-2026', 'name' => 'Penilaian '.$domain->practiceDomain->name.' - Panduan 2026',
+            'description' => 'Nilai preseptor dan pembimbing disimpan terpisah; penggabungan menunggu ketentuan resmi.',
+            'instructions' => 'SEPARATE_ASSESSOR_RESULTS', 'require_academic_readiness' => false,
+        ], $actor);
+        foreach (['field_supervisor' => 'Preseptor', 'internal_supervisor' => 'Pembimbing Dalam'] as $type => $name) {
+            $this->saveComponent($scheme, [
+                'code' => $type.'-'.$code, 'name' => 'Penilaian '.$name,
+                'component_type' => $type.'_assessment', 'assessor_type' => $type,
+                'calculation_method' => 'direct_score', 'weight_percentage' => 0,
+                'maximum_raw_score' => 100, 'is_required' => true, 'status' => 'active',
+            ], $actor);
+        }
+
+        return $this->activate($scheme, $actor);
+    }
+
     public function createScheme(PkpaProgramDomain $programDomain, array $data, ?User $actor): PkpaAssessmentScheme
     {
         if (! $this->isCoordinator($actor)) {
@@ -34,7 +59,7 @@ class PkpaAssessmentSchemeService
             'rounding_mode' => $data['rounding_mode'] ?? 'half_up',
             'status' => $data['status'] ?? 'draft',
             'hide_other_assessor_scores_until_submit' => $data['hide_other_assessor_scores_until_submit'] ?? config('my_pkpa.hide_other_assessor_scores_until_submit'),
-            'require_academic_readiness' => $data['require_academic_readiness'] ?? true,
+            'require_academic_readiness' => $data['require_academic_readiness'] ?? false,
             'created_by_core_user_id' => $actor?->core_user_id,
             'updated_by_core_user_id' => $actor?->core_user_id,
         ]));

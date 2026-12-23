@@ -63,8 +63,8 @@
                                             $method = data_get($score->source_summary, 'method');
                                             $rubricKey = \App\Support\PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun);
                                             $itemCount = $rubricKey ? array_sum(array_map(fn ($section) => count($section['criteria']), \App\Support\PkpaPreceptorAssessment::sections($rubricKey))) : 0;
-                                            $ready = ! $score->assessment->scheme?->require_academic_readiness
-                                                || $score->assessment->rotationRun->academicReadinessReviews->sortByDesc('reviewed_at')->first()?->status === 'ready_for_assessment';
+                                            $periodBlock = $score->assessment->rotationRun->assessmentBlockReason();
+                                            $ready = $periodBlock === null;
                                         @endphp
                                         <a class="my-0.5 inline-flex flex-col items-center rounded-md border border-slate-200 px-2 py-2 text-xs font-semibold text-cyan-800 hover:border-cyan-600"
                                            data-workbench-open="{{ $score->id }}" data-venue="{{ $code }}" data-pending="{{ $ready && ! $final ? 'true' : 'false' }}"
@@ -73,7 +73,7 @@
                                             @if(($scores->get($student->id)?->get($code)?->count() ?? 0) > 1)
                                                 <span class="text-slate-600">{{ $score->assessment->rotationRun->practiceSite?->name }}</span>
                                             @endif
-                                            <span>{{ $final ? number_format((float) $score->raw_score, 2, ',', '.').' / '.(float) $score->component?->maximum_raw_score : ($ready ? ($score->status === 'draft' ? 'Lanjutkan Draf' : 'Catat Nilai') : 'Belum Siap Dinilai') }}</span>
+                                            <span>{{ $final ? number_format((float) $score->raw_score, 2, ',', '.').' / '.(float) $score->component?->maximum_raw_score : ($periodBlock ?? ($score->status === 'draft' ? 'Lanjutkan Draf' : 'Catat Nilai')) }}</span>
                                             @if($final)
                                                 <span class="text-slate-600">{{ match($method) {
                                                     'manual_hardcopy_total' => 'Total lembar fisik',

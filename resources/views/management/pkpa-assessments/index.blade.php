@@ -163,10 +163,12 @@
                             $fieldScore = $activeScores->first(fn ($score) => $score->assessor?->assessor_type === 'field_supervisor');
                             $internalScore = $activeScores->first(fn ($score) => $score->assessor?->assessor_type === 'internal_supervisor');
                             $separate = $assessment->scheme?->usesSeparateAssessorResults();
+                            $periodBlock = $assessment->rotationRun->assessmentBlockReason();
+                            $alert = $assessment->rotationRun->academicAlert();
                             $state = match (true) {
                                 $assessment->gradeResult?->result_status === 'released' => 'Dirilis',
                                 $assessment->gradeResult?->result_status === 'finalized' => 'Difinalisasi',
-                                $assessment->completion_status === 'blocked' => 'Menunggu kesiapan',
+                                $periodBlock !== null => $periodBlock,
                                 $assessment->completion_status === 'complete' => $separate ? 'Lengkap / nilai terpisah' : 'Siap finalisasi',
                                 default => 'Belum lengkap',
                             };
@@ -179,12 +181,20 @@
                             <td class="px-3 py-3">{{ $assessment->rotationRun?->practiceSite?->name }}</td>
                             <td class="px-3 py-3"><span class="font-bold text-slate-900">{{ $fieldScore?->raw_score ?? '-' }}</span><div class="text-xs text-slate-600">{{ $scoreLabels[$fieldScore?->status] ?? 'Belum diisi' }}</div></td>
                             <td class="px-3 py-3"><span class="font-bold text-slate-900">{{ $internalScore?->raw_score ?? '-' }}</span><div class="text-xs text-slate-600">{{ $scoreLabels[$internalScore?->status] ?? 'Belum diisi' }}</div></td>
-                            <td class="px-3 py-3">{{ $state }}</td>
+                            <td class="px-3 py-3">
+                                {{ $state }}
+                                @if($alert && !$periodBlock)
+                                    <details class="mt-1 text-xs text-amber-900">
+                                        <summary class="cursor-pointer font-semibold">Catatan akademik</summary>
+                                        {{ $alert }} Tidak menghalangi penilaian.
+                                    </details>
+                                @endif
+                            </td>
                             <td class="px-3 py-3">{{ $assessment->gradeResult?->final_score ?? '-' }}</td>
                             <td class="px-3 py-3">
                                 <div class="flex flex-wrap gap-2">
                                     @foreach($activeScores->filter(fn ($score) => in_array($score->assessor?->assessor_type, ['field_supervisor', 'internal_supervisor'])) as $manualScore)
-                                        <a href="{{ route('management.pkpa-assessments.scores.show', ['score' => $manualScore, 'page' => $assessments->currentPage()] + array_intersect_key($filters, array_flip(['program_id', 'domain_id', 'q']))) }}" class="rounded-lg border border-cyan-200 p-2 text-xs font-bold text-cyan-800">{{ in_array($manualScore->status, ['submitted', 'approved', 'locked']) ? 'Lihat' : 'Isi' }} {{ $manualScore->assessor->assessor_type === 'field_supervisor' ? 'Nilai Preseptor' : 'Nilai Pembimbing' }}</a>
+                                        <a href="{{ route('management.pkpa-assessments.scores.show', ['score' => $manualScore, 'page' => $assessments->currentPage()] + array_intersect_key($filters, array_flip(['program_id', 'domain_id', 'q']))) }}" class="rounded-lg border border-cyan-200 p-2 text-xs font-bold text-cyan-800">{{ $periodBlock || in_array($manualScore->status, ['submitted', 'approved', 'locked']) ? 'Lihat' : 'Isi' }} {{ $manualScore->assessor->assessor_type === 'field_supervisor' ? 'Nilai Preseptor' : 'Nilai Pembimbing' }}</a>
                                     @endforeach
                                     @if(! $separate && ! $assessment->gradeResult && $assessment->completion_status === 'complete' && session('active_role') === 'koordinator_kp')
                                         <form method="POST" action="{{ route('management.pkpa-rotation-assessments.finalize', $assessment) }}">@csrf<button class="rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white">Finalisasi</button></form>
@@ -236,7 +246,7 @@
                     <p class="font-black text-slate-900">{{ $run->studentDisplayName() }}</p>
                     <p class="text-xs text-slate-500">{{ $run->studentDisplaySecondary() }}</p>
                     <p class="text-sm text-slate-500">{{ $run->practiceSite?->name }}</p>
-                    <p class="mt-1 text-xs text-slate-600">{{ $run->academicReadinessReviews->first()?->status === 'ready_for_assessment' ? 'Siap dinilai' : 'Kesiapan belum terverifikasi' }}</p>
+                    <p class="mt-1 text-xs text-slate-600">{{ $run->assessmentBlockReason() ?? 'Periode selesai. Siap dinilai setelah formulir dibuat.' }}</p>
                     @if($run->requirement?->programDomain?->activeAssessmentScheme)
                     <form method="POST" action="{{ route('management.pkpa-rotation-assessments.store', $run) }}" class="mt-3">
                         @csrf

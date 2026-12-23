@@ -20,6 +20,7 @@ class PkpaPlacementPublicationService
     public function __construct(
         private readonly PkpaPlacementReviewService $reviewService,
         private readonly PkpaPlacementNotificationService $notificationService,
+        private readonly PkpaRotationRunService $runs,
         private readonly PkpaAuditService $audit,
     ) {}
 
@@ -87,6 +88,7 @@ class PkpaPlacementPublicationService
                 ]),
             ]);
             $this->audit->record($actor, 'placement_publication_published', $publication, null, $publication->only(['code', 'publication_number', 'revision_number']));
+            $this->preparePublishedPanels($publication, $actor);
 
             return $publication->fresh(['assignments.supervisors']);
         });
@@ -94,6 +96,13 @@ class PkpaPlacementPublicationService
         DB::afterCommit(fn () => $this->notificationService->createPublicationNotifications($publication, 'placement_published'));
 
         return $publication;
+    }
+
+    private function preparePublishedPanels(PkpaPlacementPublication $publication, ?User $actor): void
+    {
+        if (config('my_pkpa.rotation_operations_enabled') && config('my_pkpa.assessment_enabled')) {
+            $this->runs->createFromPublication($publication, $actor, prepareDefaults: true);
+        }
     }
 
     public function syncLockedPlanToPortal(PkpaPlacementPlan $plan, ?User $actor): PkpaPlacementPublication
@@ -156,6 +165,7 @@ class PkpaPlacementPublicationService
                 ]),
             ]);
 
+            $this->preparePublishedPanels($publication, $actor);
             $this->audit->record($actor, 'placement_publication_synced_from_locked_plan', $publication, null, [
                 'code' => $publication->code,
                 'assignments' => $publication->assignments()->count(),

@@ -29,7 +29,7 @@
                     @php
                         $assessment = $run->rotationAssessment;
                         $scores = $assessment?->assessors->flatMap->scores ?? collect();
-                        $ready = !$assessment?->scheme?->require_academic_readiness || $run->academicReadinessReviews->sortByDesc('reviewed_at')->first()?->status === 'ready_for_assessment';
+                        $periodBlock = $run->assessmentBlockReason();
                     @endphp
                     <article class="p-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -41,6 +41,9 @@
                                 <p class="rounded-md bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{{ $assessment ? 'Penugasan penilai perlu diperiksa koordinator' : 'Formulir belum disiapkan koordinator' }}</p>
                             @endif
                         </div>
+                        @if($routePrefix === 'internal-supervisor' && $scores->isNotEmpty() && !$periodBlock && ($alert = $run->academicAlert()))
+                            <p class="mt-2 text-xs text-slate-600">Catatan akademik: {{ $alert }} Tidak menghalangi penilaian.</p>
+                        @endif
                         @foreach($scores as $score)
                             @php
                                 $final = in_array($score->status, $finalStates, true);
@@ -48,8 +51,8 @@
                                 $guide = \App\Support\PkpaPreceptorAssessment::supports($score);
                                 $savedTotal = $score->raw_score !== null ? number_format((float) $score->raw_score, 2, ',', '.') : null;
                             @endphp
-                            @if(!$ready && !$final)
-                                <p class="mt-2 text-sm text-amber-900"><strong>Menunggu Selesai</strong> · Penilaian belum dapat diisi sampai kesiapan akademik terverifikasi.</p>
+                            @if($periodBlock && !$final)
+                                <p class="mt-2 text-sm font-semibold text-slate-600">{{ $periodBlock }}</p>
                             @else
                                 <details class="mt-2" @if($submittedForm) open @endif>
                                     <summary class="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 px-3 py-2 text-sm">

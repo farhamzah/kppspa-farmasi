@@ -242,11 +242,14 @@ class PkpaReportService
     private function assessmentRows(Request $request): Collection
     {
         return $this->runQuery($request)
-            ->with(['program', 'enrollment', 'practiceDomain', 'practiceSite', 'rotationAssessment.gradeResult'])
+            ->with(['program', 'enrollment', 'practiceDomain', 'practiceSite', 'rotationAssessment.gradeResult',
+                'rotationAssessment.componentScores.assessor', 'rotationAssessment.componentScores.component',
+            ])
             ->orderBy('scheduled_start_date')
             ->get()
             ->map(function (PkpaRotationRun $run) {
                 $assessment = $run->rotationAssessment;
+                $assessment?->setRelation('rotationRun', $run);
                 $grade = $assessment?->gradeResult;
 
                 return [
@@ -256,7 +259,7 @@ class PkpaReportService
                     'Wahana' => $run->practiceDomain?->name ?? '-',
                     'Tempat Praktik' => $run->practiceSite?->name ?? '-',
                     'Status Penilaian' => $assessment ? $this->label($assessment->status) : 'Belum tersedia',
-                    'Kelengkapan' => $assessment ? $this->label($assessment->completion_status) : '-',
+                    'Kelengkapan' => $assessment ? $this->label($grade ? $assessment->completion_status : $assessment->currentCompletionStatus()) : '-',
                     'Nilai Akhir' => $grade?->final_score ?? '-',
                     'Hasil' => $grade ? $this->label($grade->result_status) : '-',
                     'Dirilis' => $grade?->released_at?->format('d/m/Y H:i') ?? '-',

@@ -10,8 +10,8 @@
     $feedback = data_get($summary, 'feedback', []);
     $recommendations = data_get($summary, 'recommendations', []);
     $attendance = $attendanceSummary ?? data_get($summary, 'attendance', []);
-    $latestReadiness = $assignment->assessment?->rotationRun?->academicReadinessReviews?->sortByDesc('reviewed_at')->first();
-    $waitingForCompletion = !in_array($score->status, ['submitted', 'approved', 'locked'], true) && $assignment->assessment?->scheme?->require_academic_readiness && $latestReadiness?->status !== 'ready_for_assessment';
+    $periodBlock = $assignment->assessment->rotationRun->assessmentBlockReason();
+    $waitingForCompletion = !in_array($score->status, ['submitted', 'approved', 'locked'], true) && $periodBlock !== null;
     $locked = $waitingForCompletion || $assignment->status === 'replaced' || in_array($score->status, ['submitted', 'approved', 'locked'], true);
     if (in_array($score->status, ['submitted', 'approved', 'locked'], true)) {
         $attendance = data_get($summary, 'attendance', $attendance);
@@ -37,9 +37,9 @@
     <summary class="cursor-pointer list-none items-center justify-between gap-3 bg-slate-50 px-4 py-4 marker:hidden sm:px-5 {{ $compact ? 'hidden' : 'flex' }}">
         <span>
             <span class="block text-sm font-black text-slate-950">{{ $locked ? 'Lihat Penilaian' : 'Isi Penilaian' }} {{ $rubricName }}</span>
-            <span class="mt-1 block text-xs text-slate-500">{{ $waitingForCompletion ? 'Form tersedia dan akan terbuka setelah seluruh proses PKPA selesai.' : ($locked ? 'Nilai sudah dikirim dan terkunci.' : 'Rubrik resmi, nilai otomatis, dan umpan balik.') }}</span>
+            <span class="mt-1 block text-xs text-slate-500">{{ $waitingForCompletion ? $periodBlock : ($locked ? 'Nilai sudah dikirim dan terkunci.' : 'Rubrik resmi, nilai otomatis, dan umpan balik.') }}</span>
         </span>
-        <span class="rounded-xl {{ $waitingForCompletion ? 'bg-amber-50 text-amber-700' : ($locked ? 'bg-emerald-50 text-emerald-700' : 'bg-cyan-700 text-white') }} px-4 py-2 text-xs font-black">{{ $waitingForCompletion ? 'Menunggu Selesai' : ($locked ? 'Terkirim' : (($score->status === 'draft') ? 'Lanjutkan Draf' : 'Mulai')) }}</span>
+        <span class="rounded-xl {{ $waitingForCompletion ? 'bg-amber-50 text-amber-700' : ($locked ? 'bg-emerald-50 text-emerald-700' : 'bg-cyan-700 text-white') }} px-4 py-2 text-xs font-black">{{ $waitingForCompletion ? 'Belum dibuka' : ($locked ? 'Terkirim' : (($score->status === 'draft') ? 'Lanjutkan Draf' : 'Mulai')) }}</span>
     </summary>
 <form id="{{ $formId }}" method="POST" action="{{ route($routePrefix.'.pkpa-assessments.scores.save', ['score' => $score] + ($backFilters ?? [])) }}" class="border-t border-slate-200" data-assessment-form data-assessment-locked="{{ $locked ? 'true' : 'false' }}">
     @csrf
@@ -48,7 +48,7 @@
     @if($waitingForCompletion)
         <div class="border-b border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-900 sm:px-5">
             <p class="font-black">Penilaian belum dapat diisi.</p>
-            <p class="mt-1">Selesaikan validasi presensi, logbook, portofolio, dan pemeriksaan kesiapan akademik. Form akan terbuka otomatis setelah status menjadi siap dinilai.</p>
+            <p class="mt-1">{{ $periodBlock }}</p>
         </div>
     @endif
     @if(data_get($summary, 'requires_replacement_supervisor_review'))

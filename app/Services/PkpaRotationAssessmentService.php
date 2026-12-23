@@ -36,10 +36,13 @@ class PkpaRotationAssessmentService
         if (! $scheme) {
             throw ValidationException::withMessages(['scheme' => 'Skema penilaian aktif belum tersedia untuk wahana ini.']);
         }
-        $latestReadiness = $run->academicReadinessReviews->sortByDesc('reviewed_at')->first();
-        $isReady = ! $scheme->require_academic_readiness || $latestReadiness?->status === 'ready_for_assessment';
+        $isReady = $run->assessmentBlockReason() === null;
 
         return DB::transaction(function () use ($run, $scheme, $actor, $isReady) {
+            PkpaRotationRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
+            if ($existing = $run->rotationAssessment()->first()) {
+                return $existing;
+            }
             $assessment = PkpaRotationAssessment::firstOrCreate(
                 ['pkpa_rotation_run_id' => $run->id],
                 [
@@ -155,19 +158,8 @@ class PkpaRotationAssessmentService
 
     public function refreshCompletion(PkpaRotationAssessment $assessment, ?User $actor = null): PkpaRotationAssessment
     {
-        $assessment->loadMissing(['componentScores.component', 'componentScores.assessor', 'scheme', 'rotationRun.academicReadinessReviews']);
-        $latestReadiness = $assessment->rotationRun->academicReadinessReviews->sortByDesc('reviewed_at')->first();
-        $activeScores = $assessment->componentScores->reject(fn ($score) => $score->assessor?->status === 'replaced');
-        $requiredScores = $activeScores->filter(fn ($score) => $score->component?->is_required);
-        $missing = $requiredScores->filter(fn ($score) => ! in_array($score->status, ['submitted', 'approved', 'locked'], true))->count();
-        $status = 'incomplete';
-        if ($assessment->scheme?->require_academic_readiness && $latestReadiness?->status !== 'ready_for_assessment') {
-            $status = 'blocked';
-        } elseif ($missing === 0 && $requiredScores->isNotEmpty()) {
-            $status = 'complete';
-        } elseif ($activeScores->whereIn('status', ['draft', 'submitted'])->isNotEmpty()) {
-            $status = 'partially_complete';
-        }
+        $assessment->loadMissing(['componentScores.component', 'componentScores.assessor', 'rotationRun.enrollment']);
+        $status = $assessment->currentCompletionStatus();
         $assessment->update(['completion_status' => $status, 'updated_by_core_user_id' => $actor?->core_user_id]);
 
         return $assessment->refresh();
@@ -175,15 +167,8 @@ class PkpaRotationAssessmentService
 
     private function ensureAssessmentReady(PkpaRotationComponentScore $score): void
     {
-        if (! $score->assessment?->scheme?->require_academic_readiness) {
-            return;
-        }
-
-        $latest = $score->assessment->rotationRun?->academicReadinessReviews?->sortByDesc('reviewed_at')->first();
-        if ($latest?->status !== 'ready_for_assessment') {
-            throw ValidationException::withMessages([
-                'academic_readiness' => 'Form sudah tersedia, tetapi penilaian baru dapat diisi setelah seluruh proses PKPA selesai dan statusnya siap dinilai.',
-            ]);
+        if ($reason = $score->assessment->rotationRun->assessmentBlockReason()) {
+            throw ValidationException::withMessages(['assessment_period' => $reason]);
         }
     }
 

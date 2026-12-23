@@ -62,6 +62,7 @@ class Tahap08PkpaAssessmentTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-23 12:00:00', 'Asia/Jakarta'));
         config()->set('my_pkpa.preceptor_document_validation_enabled', true);
         $this->seed([RoleSeeder::class, PkpaMasterSeeder::class]);
         $this->admin = $this->makeUser('admin08@test.local', ['admin'], 'CORE-ADMIN-08');
@@ -169,8 +170,9 @@ class Tahap08PkpaAssessmentTest extends TestCase
         $issue = route('management.pkpa-preceptor.issue');
         $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
         $fixture['run']->academicReadinessReviews()->update(['status' => 'not_ready']);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-07-17 23:59:59', 'Asia/Jakarta'));
         $this->post($issue, $payload)->assertSessionHasErrors('score');
-        $fixture['run']->academicReadinessReviews()->update(['status' => 'ready_for_assessment']);
+        $this->travel(1)->second();
         $this->post($issue, $payload)->assertSessionHasNoErrors();
         $first = session('preceptor_access_url');
         $this->post($issue, $payload)->assertSessionHasNoErrors();
@@ -481,9 +483,11 @@ class Tahap08PkpaAssessmentTest extends TestCase
         $this->assertDatabaseCount('pkpa_rotation_assessments', 1);
     }
 
-    public function test_apotek_assessment_is_visible_but_locked_until_process_is_ready(): void
+    public function test_apotek_assessment_opens_at_midnight_wib_after_end_without_academic_review(): void
     {
         $fixture = $this->runtimeFixture();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-07-17 23:59:59', 'Asia/Jakarta'));
+        $fixture['run']->update(['status' => 'ready']);
         $fixture['run']->academicReadinessReviews()->delete();
         $this->activeScheme($fixture['programDomain']);
         $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($fixture['run']->fresh(), $this->admin);
@@ -495,15 +499,20 @@ class Tahap08PkpaAssessmentTest extends TestCase
         $this->actingAs($this->fieldSupervisor)->withSession(['active_role' => 'pembimbing_lapangan'])
             ->get('/pembimbing-lapangan/penilaian-pkpa')
             ->assertOk()
-            ->assertSee('Menunggu Selesai')
-            ->assertSee('Penilaian belum dapat diisi');
+            ->assertSee('Penilaian dibuka 18 Juli 2026');
 
         $this->actingAs($this->fieldSupervisor)->withSession(['active_role' => 'pembimbing_lapangan'])
             ->post(route('field-supervisor.pkpa-assessments.scores.save', $score), [
                 'criteria' => ['punctuality' => 5],
             ])
-            ->assertSessionHasErrors('academic_readiness');
+            ->assertSessionHasErrors('assessment_period');
         $this->assertNull($score->fresh()->raw_score);
+        $this->travel(1)->second();
+        $this->assertSame('incomplete', $assessment->fresh()->currentCompletionStatus());
+        $this->get('/pembimbing-lapangan/penilaian-pkpa')->assertOk()->assertSee('Isi nilai')->assertDontSee('Catatan akademik');
+        $this->post(route('field-supervisor.pkpa-assessments.scores.save', $score), $this->guidePayload($score, 4))
+            ->assertSessionHasNoErrors();
+        $this->assertNotNull($score->fresh()->raw_score);
     }
 
     public function test_routes_are_protected_and_export_available(): void
@@ -724,6 +733,26 @@ class Tahap08PkpaAssessmentTest extends TestCase
             ->get(route('management.pkpa-assessments.scores.show', $score))->assertOk()->assertSee('Memahami struktur organisasi dan tugas Dinas Kesehatan')->assertDontSee('Skrining klinis resep');
     }
 
+    public function test_existing_puskesmas_run_can_be_prepared_after_end_and_does_not_require_academic_review(): void
+    {
+        $fixture = $this->runtimeFixture('PEM', 'PUSKESMAS');
+        $run = $fixture['run'];
+        $run->update(['status' => 'ready', 'scheduled_end_date' => '2026-12-17']);
+        $run->academicReadinessReviews()->delete();
+        $args = ['--program' => $fixture['program']->code];
+        $this->artisan('pkpa:setup-preceptor-assessment', $args)->assertSuccessful();
+        $this->assertNull($run->fresh()->rotationAssessment);
+        $this->artisan('pkpa:setup-preceptor-assessment', $args + ['--apply' => true])->assertSuccessful();
+        $panel = $run->fresh()->rotationAssessment;
+        $this->assertCount(2, $panel->componentScores);
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get(route('internal-supervisor.pkpa-assessments.index'))->assertOk()
+            ->assertSee('Puskesmas')->assertSee('Tidak menghalangi penilaian')->assertSee('Isi nilai')
+            ->assertDontSee('Formulir belum disiapkan koordinator');
+        $run->update(['status' => 'on_hold']);
+        $this->assertNotNull($run->fresh()->assessmentBlockReason());
+    }
+
     public function test_setup_all_wahana_previews_then_preserves_existing_assessments_and_does_not_merge_grades(): void
     {
         $fixture = $this->runtimeFixture('PBF');
@@ -744,7 +773,7 @@ class Tahap08PkpaAssessmentTest extends TestCase
         app(PkpaRotationAssessmentService::class)->finalize($assessment->fresh(), $this->koordinator);
     }
 
-    public function test_coordinator_still_needs_readiness_and_cannot_record_replaced_assessor(): void
+    public function test_coordinator_can_record_after_period_without_readiness_but_not_for_replaced_assessor(): void
     {
         $fixture = $this->runtimeFixture('PBF');
         $this->activeScheme($fixture['programDomain']);
@@ -754,10 +783,10 @@ class Tahap08PkpaAssessmentTest extends TestCase
         $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
         $this->post(route('management.pkpa-assessments.scores.save', $score), array_diff_key($payload, ['recording_basis' => true]))->assertSessionHasErrors('recording_basis');
         $fixture['run']->academicReadinessReviews()->update(['status' => 'not_ready']);
-        $this->post(route('management.pkpa-assessments.scores.save', $score), $payload)->assertSessionHasErrors('academic_readiness');
+        $this->post(route('management.pkpa-assessments.scores.save', $score), $payload)->assertSessionHasNoErrors();
         $score->assessor->update(['status' => 'replaced']);
         $this->post(route('management.pkpa-assessments.scores.save', $score), $payload)->assertSessionHasErrors('authorization');
-        $this->assertNull($score->fresh()->raw_score);
+        $this->assertEquals(100, $score->fresh()->raw_score);
     }
 
     #[DataProvider('preceptorWahanaProvider')]

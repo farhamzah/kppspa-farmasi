@@ -53,7 +53,7 @@ class SetupPkpaApotekAssessmentCommand extends Command
                     'maximum_score' => 100,
                     'rounding_precision' => 2,
                     'rounding_mode' => 'half_up',
-                    'require_academic_readiness' => true,
+                    'require_academic_readiness' => false,
                 ], $actor);
                 $schemes->saveComponent($scheme, [
                     'code' => 'PRESEPTOR-APT',
@@ -108,7 +108,7 @@ class SetupPkpaApotekAssessmentCommand extends Command
             ['Panel penilaian dibuat', $createdAssessments],
             ['Panel sudah tersedia', $existingAssessments],
         ]);
-        $this->info('Penilaian Apotek sudah ditampilkan. Form tetap terkunci sampai status siap dinilai.');
+        $this->info('Penilaian Apotek sudah ditampilkan. Form terbuka sehari setelah akhir wahana.');
 
         return self::SUCCESS;
     }

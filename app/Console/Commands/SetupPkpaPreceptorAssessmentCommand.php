@@ -33,8 +33,7 @@ class SetupPkpaPreceptorAssessmentCommand extends Command
             return self::FAILURE;
         }
         $rows = $domains->map(function ($domain) {
-            $count = PkpaRotationRun::where('pkpa_program_id', $domain->pkpa_program_id)
-                ->where('practice_domain_id', $domain->practice_domain_id)->whereNull('cancelled_at')->whereDoesntHave('rotationAssessment')->count();
+            $count = PkpaRotationRun::missingAssessmentFor($domain)->count();
 
             return [$domain->program->code, $domain->practiceDomain->name, $domain->activeAssessmentScheme ? 'Pertahankan skema yang ada' : 'Buat skema nilai terpisah', $count];
         });
@@ -53,25 +52,8 @@ class SetupPkpaPreceptorAssessmentCommand extends Command
         $created = DB::transaction(function () use ($domains, $actor, $schemes, $assessments) {
             $created = 0;
             foreach ($domains as $domain) {
-                if (! $domain->activeAssessmentScheme) {
-                    $code = $domain->practiceDomain->code;
-                    $scheme = $schemes->createScheme($domain, [
-                        'code' => $code.'-PANDUAN-2026', 'name' => 'Penilaian '.$domain->practiceDomain->name.' - Panduan 2026',
-                        'description' => 'Nilai preseptor dan pembimbing disimpan terpisah; penggabungan menunggu ketentuan resmi.',
-                        'instructions' => 'SEPARATE_ASSESSOR_RESULTS', 'require_academic_readiness' => true,
-                    ], $actor);
-                    foreach (['field_supervisor' => 'Preseptor', 'internal_supervisor' => 'Pembimbing Dalam'] as $type => $name) {
-                        $schemes->saveComponent($scheme, [
-                            'code' => $type.'-'.$code, 'name' => 'Penilaian '.$name,
-                            'component_type' => $type.'_assessment', 'assessor_type' => $type,
-                            'calculation_method' => 'direct_score', 'weight_percentage' => 0,
-                            'maximum_raw_score' => 100, 'is_required' => true, 'status' => 'active',
-                        ], $actor);
-                    }
-                    $schemes->activate($scheme, $actor);
-                }
-                $runs = PkpaRotationRun::where('pkpa_program_id', $domain->pkpa_program_id)
-                    ->where('practice_domain_id', $domain->practice_domain_id)->whereNull('cancelled_at')->whereDoesntHave('rotationAssessment')->get();
+                $schemes->ensureVenueScheme($domain, $actor);
+                $runs = PkpaRotationRun::missingAssessmentFor($domain)->get();
                 foreach ($runs as $run) {
                     $assessments->createFromRun($run, $actor);
                     $created++;
@@ -80,7 +62,7 @@ class SetupPkpaPreceptorAssessmentCommand extends Command
 
             return $created;
         });
-        $this->info("Panel dibuat: {$created}. Penilaian yang sudah ada tidak diubah. Form terbuka setelah siap dinilai.");
+        $this->info("Panel dibuat: {$created}. Penilaian yang sudah ada tidak diubah. Form terbuka sehari setelah akhir wahana.");
 
         return self::SUCCESS;
     }

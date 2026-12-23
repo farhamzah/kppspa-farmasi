@@ -68,7 +68,9 @@ class PkpaAssessmentController extends Controller
             'schemes' => $tab === 'schemes' ? PkpaAssessmentScheme::with('programDomain.practiceDomain', 'components')
                 ->whereHas('programDomain', $byVenue)->latest('id')->paginate(15)->withQueryString() : null,
             'assessments' => $tab === 'grades' ? (clone $assessmentQuery)
-                ->with(['scheme', 'rotationRun.enrollment', 'rotationRun.practiceDomain', 'rotationRun.practiceDomainOption', 'rotationRun.practiceSite.practiceDomainOption', 'componentScores.assessor', 'gradeResult'])
+                ->with(['scheme', 'rotationRun.enrollment', 'rotationRun.practiceDomain', 'rotationRun.practiceDomainOption', 'rotationRun.practiceSite.practiceDomainOption', 'componentScores.assessor', 'gradeResult',
+                    'rotationRun.academicReadinessReviews' => fn ($q) => $q->latest('reviewed_at')->latest('id')->limit(1),
+                ])
                 ->latest('id')->paginate(15)->withQueryString() : null,
             'runs' => $tab === 'prepare' ? $pending->with([
                 'enrollment', 'practiceDomain', 'practiceDomainOption', 'practiceSite.practiceDomainOption', 'requirement.programDomain.activeAssessmentScheme',
@@ -297,14 +299,7 @@ class PkpaAssessmentController extends Controller
 
         $created = 0;
         $skipped = 0;
-        $runs = PkpaRotationRun::query()
-            ->where('pkpa_program_id', $programDomain->pkpa_program_id)
-            ->where('practice_domain_id', $programDomain->practice_domain_id)
-            ->whereHas('requirement', fn ($q) => $q->where('pkpa_program_domain_id', $programDomain->id))
-            ->whereNotIn('status', ['cancelled', 'superseded'])
-            ->whereNull('cancelled_at')
-            ->whereDoesntHave('rotationAssessment')
-            ->get();
+        $runs = PkpaRotationRun::missingAssessmentFor($programDomain)->get();
 
         foreach ($runs as $run) {
             try {
@@ -353,7 +348,7 @@ class PkpaAssessmentController extends Controller
 
     public function export()
     {
-        $assessments = PkpaRotationAssessment::with(['rotationRun.enrollment', 'rotationRun.practiceDomain', 'rotationRun.practiceSite', 'componentScores.assessor', 'gradeResult'])->get();
+        $assessments = PkpaRotationAssessment::with(['rotationRun.enrollment', 'rotationRun.practiceDomain', 'rotationRun.practiceSite', 'componentScores.assessor', 'componentScores.component', 'gradeResult'])->get();
 
         return response()->streamDownload(function () use ($assessments) {
             $handle = fopen('php://output', 'w');
@@ -388,7 +383,7 @@ class PkpaAssessmentController extends Controller
                     $this->recommendationSummary($field),
                     $this->recommendationSummary($internal),
                     $assessment->status,
-                    $assessment->completion_status,
+                    $assessment->gradeResult ? $assessment->completion_status : $assessment->currentCompletionStatus(),
                     $assessment->gradeResult?->final_score ?? '-',
                     $assessment->grade_release_status,
                 ]);

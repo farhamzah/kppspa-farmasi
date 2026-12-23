@@ -136,7 +136,10 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
 
     public function test_date_only_values_do_not_shift_between_plan_publication_and_runtime_and_can_be_repaired(): void
     {
+        // Exercise the manual runtime path for a publication predating automatic panels.
+        config(['my_pkpa.assessment_enabled' => false]);
         $publication = $this->publishedFixture('PKPA-05-DATES');
+        config(['my_pkpa.assessment_enabled' => true]);
         $assignment = $publication->assignments()->with('sourceAssignment')->firstOrFail();
         $expectedStart = $assignment->sourceAssignment->start_date->toDateString();
         $expectedEnd = $assignment->sourceAssignment->end_date->toDateString();
@@ -386,27 +389,9 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
     {
         $publication = $this->publishedFixture('PKPA-05-STUDENT-PAGES');
         $assignment = $publication->assignments()->where('practice_domain_name_snapshot', 'Apotek')->firstOrFail();
-        $run = PkpaRotationRun::create([
-            'pkpa_program_id' => $assignment->publication->pkpa_program_id,
-            'pkpa_enrollment_id' => $assignment->pkpa_enrollment_id,
-            'pkpa_enrollment_requirement_id' => $assignment->pkpa_enrollment_requirement_id,
-            'current_placement_publication_id' => $assignment->pkpa_placement_publication_id,
-            'origin_published_assignment_id' => $assignment->id,
-            'current_published_assignment_id' => $assignment->id,
-            'practice_domain_id' => $assignment->practice_domain_id,
-            'practice_site_id' => $assignment->practice_site_id,
-            'student_core_user_id' => $assignment->student_core_user_id,
-            'scheduled_start_date' => $assignment->start_date,
-            'scheduled_end_date' => $assignment->end_date,
-            'actual_start_date' => $assignment->start_date,
-            'actual_end_date' => $assignment->end_date,
-            'status' => 'operational_active',
-            'operational_status' => 'active',
-            'publication_sync_status' => 'synced',
-            'current_key' => 'TEST-RUN-'.$assignment->id,
-            'created_by_core_user_id' => $this->koordinator->core_user_id,
-            'updated_by_core_user_id' => $this->koordinator->core_user_id,
-        ]);
+        $run = PkpaRotationRun::where('current_published_assignment_id', $assignment->id)->firstOrFail();
+        $this->assertEqualsCanonicalizing(['internal_supervisor', 'field_supervisor'], $run->rotationAssessment->assessors->pluck('assessor_type')->all());
+        $run->update(['status' => 'operational_active', 'operational_status' => 'active']);
 
         $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
             ->get('/mahasiswa/penempatan-pkpa')
@@ -569,7 +554,10 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
 
     public function test_internal_supervisor_can_be_replaced_in_bulk_without_erasing_history(): void
     {
+        // Simulate a legacy placement with a manually configured scheme.
+        config(['my_pkpa.assessment_enabled' => false]);
         $publication = $this->publishedFixture('PKPA-05-INTERNAL-REPLACEMENT');
+        config(['my_pkpa.assessment_enabled' => true]);
         $assignments = $publication->assignments()
             ->with(['supervisors', 'practiceDomain'])
             ->whereIn('practice_domain_name_snapshot', ['Apotek', 'Pedagang Besar Farmasi'])
@@ -1186,6 +1174,7 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
         $previous = PkpaPlacementPublication::where('is_current', true)->firstOrFail();
         $published = $previous->assignments()->whereHas('sourceAssignment', fn ($q) => $q->where('planning_source', 'puskesmas_roster_2026'))->get();
         $runs = PkpaRotationRun::whereIn('pkpa_enrollment_requirement_id', $published->pluck('pkpa_enrollment_requirement_id'));
+        $this->assertSame(36, (clone $runs)->whereHas('rotationAssessment')->count());
         $ids = (clone $runs)->orderBy('id')->pluck('id')->all();
         $previous->assignments()->whereKey($published->modelKeys())->update(['end_date' => '2026-12-07']);
         (clone $runs)->update(['status' => 'scheduled', 'scheduled_end_date' => '2026-12-07']);
@@ -1270,7 +1259,10 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
 
     private function puskesmasPlottingFixture(): array
     {
+        // The template is expanded to 36 students and reassigned before generating runs.
+        config(['my_pkpa.assessment_enabled' => false]);
         $publication = $this->publishedFixture('PKPA-PKM-PLOT');
+        config(['my_pkpa.assessment_enabled' => true]);
         $program = $publication->program;
         $program->update(['end_date' => '2026-12-31', 'status' => 'active']);
         $data = json_decode(file_get_contents(database_path('data/pkpa_puskesmas_2026.json')), true);

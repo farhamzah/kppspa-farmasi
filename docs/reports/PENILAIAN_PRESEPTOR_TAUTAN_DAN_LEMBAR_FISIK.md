@@ -1,5 +1,13 @@
 # Penilaian Preseptor PKPA
 
+## Kapan nilai dapat diisi?
+
+Pembimbing dalam, preseptor, dan koordinator dapat mengisi nilai mulai pukul 00.00 WIB sehari setelah tanggal akhir masing-masing wahana. Contoh: periode Puskesmas berakhir 17 Desember 2026, maka nilai dibuka 18 Desember 2026. Catatan akademik tetap perlu ditindaklanjuti untuk penyelesaian program, tetapi tidak mengunci formulir nilai. Rotasi yang dibatalkan, diganti, ditangguhkan, atau belum memiliki tanggal akhir tidak dibuka.
+
+Saat penempatan baru dipublikasikan, sistem menyiapkan formulir berdasarkan skema aktif. Jika belum pernah ada skema, sistem menyiapkan skema standar dengan nilai preseptor dan pembimbing terpisah. Skema yang masih berupa draf tidak diaktifkan otomatis.
+
+Untuk penempatan lama, buka **Evaluasi > Nilai Wahana > Daftar Nilai**. Pada bagian **Formulir belum disiapkan**, pilih **Periksa & siapkan**, cocokkan program dan wahana, lalu pilih **Siapkan Formulir**. Proses ini hanya membuat formulir yang belum ada. Bila skema belum aktif, periksa **Skema & Bobot** terlebih dahulu.
+
 ## Alur Koordinator
 
 1. Buka **Evaluasi > Nilai Wahana > Rekap & Tautan Preseptor**. Pilih program.

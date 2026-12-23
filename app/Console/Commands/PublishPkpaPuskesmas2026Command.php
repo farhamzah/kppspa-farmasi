@@ -86,7 +86,7 @@ class PublishPkpaPuskesmas2026Command extends Command
                 throw ValidationException::withMessages(['runtime' => 'Runtime memerlukan pemeriksaan. Seluruh publikasi dibatalkan agar aktivitas lama tetap utuh.']);
             }
             $revision->setRelation('assignments', $revision->assignments()->whereIn('pkpa_enrollment_requirement_id', $rows->pluck('pkpa_enrollment_requirement_id'))->with('supervisors')->get());
-            $runtime = $runs->createFromPublication($revision, $actor);
+            $runtime = $runs->createFromPublication($revision, $actor, prepareDefaults: true);
             $revision->unsetRelation('assignments');
             DB::commit();
             $this->info('Puskesmas resmi dipublikasikan: '.$revision->code);

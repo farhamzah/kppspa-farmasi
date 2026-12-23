@@ -1,7 +1,7 @@
 @php
     $run = $score->assessment->rotationRun;
     $locked = in_array($score->status, ['submitted', 'approved', 'locked'], true);
-    $ready = !$score->assessment->scheme?->require_academic_readiness || $run->academicReadinessReviews->sortByDesc('reviewed_at')->first()?->status === 'ready_for_assessment';
+    $ready = $run->assessmentBlockReason() === null;
     $label = $score->assessor->assessor_type === 'field_supervisor' ? 'Preseptor' : 'Pembimbing Dalam';
     $backFilters = request()->only('program_id', 'domain_id', 'q', 'page', 'from');
     $fieldScore = $score->assessor->assessor_type === 'field_supervisor';
@@ -11,7 +11,7 @@
     <header class="border-b border-slate-200 pb-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 data-score-student class="text-xl font-bold text-slate-950">{{ $run->studentDisplayName() }}</h2>
-            <span class="rounded-full px-3 py-1 text-sm font-bold {{ $locked ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700' }}">{{ $locked ? 'Terkirim dan terkunci' : 'Draf' }}</span>
+            <span class="rounded-full px-3 py-1 text-sm font-bold {{ $locked ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700' }}">{{ $locked ? 'Terkirim dan terkunci' : (!$ready ? 'Belum dibuka' : ($score->status === 'draft' ? 'Draf' : 'Siap dinilai')) }}</span>
         </div>
         <p class="mt-1 break-words text-sm text-slate-600">Penilaian {{ $label }} · {{ $run->studentDisplaySecondary() }} · {{ $run->assessmentVenue() }} · {{ $run->practiceSite?->name }}</p>
         @if(!$fieldScore && $run->assessmentVenue() === 'PBF')
@@ -78,7 +78,7 @@
         <form method="POST" action="{{ route('management.pkpa-assessments.scores.save', ['score' => $score] + $backFilters) }}" class="grid gap-4 rounded-lg border border-slate-200 bg-white p-5">
             @csrf
             <input type="hidden" name="score_version" value="{{ $score->row_version }}">
-            @if(!$ready)<p class="text-sm text-amber-800">Menunggu status siap dinilai.</p>@endif
+            @if(!$ready && !$locked)<p class="text-sm text-amber-800">{{ $run->assessmentBlockReason() }}</p>@endif
             <label class="grid gap-2 text-sm font-bold">Nilai {{ $label }} (maks. {{ $score->component->maximum_raw_score }})<input name="raw_score" type="number" min="0" max="{{ $score->component->maximum_raw_score }}" step="0.01" required value="{{ old('raw_score', $score->raw_score) }}" class="w-full rounded-lg border-slate-200" @disabled($locked || !$ready)></label>
             <label class="grid gap-2 text-sm font-bold">Catatan penilai<textarea name="overall_comments" rows="3" class="w-full rounded-lg border-slate-200" @disabled($locked || !$ready)>{{ old('overall_comments', $score->comments) }}</textarea></label>
             <label class="grid gap-2 text-sm font-bold">Dasar pencatatan oleh koordinator<textarea name="recording_basis" rows="2" maxlength="1500" required class="w-full rounded-lg border-slate-200" @disabled($locked || !$ready)>{{ old('recording_basis', data_get($score->source_summary, 'basis')) }}</textarea></label>

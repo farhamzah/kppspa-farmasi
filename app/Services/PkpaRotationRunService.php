@@ -14,11 +14,13 @@ use Illuminate\Validation\ValidationException;
 
 class PkpaRotationRunService
 {
-    public function __construct(private readonly PkpaAuditService $audit)
-    {
-    }
+    public function __construct(
+        private readonly PkpaAuditService $audit,
+        private readonly PkpaAssessmentSchemeService $schemes,
+        private readonly PkpaRotationAssessmentService $assessments,
+    ) {}
 
-    public function createFromPublication(PkpaPlacementPublication $publication, ?User $actor): array
+    public function createFromPublication(PkpaPlacementPublication $publication, ?User $actor, bool $prepareDefaults = false): array
     {
         if (! config('my_pkpa.rotation_operations_enabled')) {
             throw ValidationException::withMessages(['operation' => 'Operasional rotasi sedang dinonaktifkan.']);
@@ -33,8 +35,8 @@ class PkpaRotationRunService
         $created = 0;
         $existing = 0;
 
-        DB::transaction(function () use ($publication, $actor, &$created, &$existing) {
-            $publication->loadMissing('assignments.supervisors');
+        DB::transaction(function () use ($publication, $actor, &$created, &$existing, $prepareDefaults) {
+            $publication->loadMissing(['assignments.supervisors', 'assignments.enrollment']);
             foreach ($publication->assignments as $assignment) {
                 if ($assignment->student_core_user_id === '' || $assignment->enrollment?->status === 'cancelled') {
                     continue;
@@ -52,16 +54,38 @@ class PkpaRotationRunService
                     ->first();
                 if ($run) {
                     $existing++;
+                    if ($run->current_published_assignment_id === $assignment->id && ! $run->rotationAssessment()->exists()) {
+                        $this->preparePanel($run, $actor, $prepareDefaults);
+                    }
                     continue;
                 }
 
                 $run = $this->createRun($publication, $assignment, $actor);
                 $this->createSupervisorHistories($run, $assignment, $actor, 'Pembentukan runtime awal dari publikasi resmi.');
+                $this->preparePanel($run, $actor, $prepareDefaults);
                 $created++;
             }
         });
 
         return compact('created', 'existing');
+    }
+
+    private function preparePanel(PkpaRotationRun $run, User $actor, bool $prepareDefaults): void
+    {
+        if (! config('my_pkpa.assessment_enabled') || $run->cancelled_at || in_array($run->status, ['cancelled', 'superseded'], true)) {
+            return;
+        }
+        $domain = $run->requirement?->programDomain;
+        if (! $domain) {
+            return;
+        }
+        if (! $domain->activeAssessmentScheme) {
+            if (! $prepareDefaults || $domain->assessmentSchemes()->exists()) {
+                return;
+            }
+            $domain->setRelation('activeAssessmentScheme', $this->schemes->ensureVenueScheme($domain, $actor));
+        }
+        $this->assessments->createFromRun($run, $actor);
     }
 
     public function activate(PkpaRotationRun $run, ?User $actor): PkpaRotationRun

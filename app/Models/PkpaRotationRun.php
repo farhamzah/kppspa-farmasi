@@ -230,6 +230,42 @@ class PkpaRotationRun extends Model
         return $this->supervisorHistories->first(fn ($supervisor) => $supervisor->supervisor_type === $type && $supervisor->status === 'active');
     }
 
+    public function scopeMissingAssessmentFor(Builder $query, PkpaProgramDomain $domain): Builder
+    {
+        return $query->where('pkpa_program_id', $domain->pkpa_program_id)
+            ->where('practice_domain_id', $domain->practice_domain_id)
+            ->whereHas('requirement', fn ($q) => $q->where('pkpa_program_domain_id', $domain->id))
+            ->whereNotIn('status', ['cancelled', 'superseded'])
+            ->whereNull('cancelled_at')
+            ->whereDoesntHave('rotationAssessment');
+    }
+
+    public function assessmentBlockReason(): ?string
+    {
+        if ($this->cancelled_at || in_array($this->status, ['cancelled', 'superseded', 'on_hold'], true)
+            || ! in_array($this->enrollment?->status, ['active', 'completed'], true)) {
+            return 'Rotasi atau kepesertaan tidak aktif.';
+        }
+        if (! $this->scheduled_end_date) {
+            return 'Tanggal akhir wahana belum ditetapkan.';
+        }
+
+        // Compare calendar dates in WIB, not an elapsed 24-hour interval.
+        return $this->scheduled_end_date->toDateString() >= now('Asia/Jakarta')->toDateString()
+            ? 'Penilaian dibuka '.$this->scheduled_end_date->addDay()->locale('id')->translatedFormat('d F Y').' pukul 00.00 WIB.'
+            : null;
+    }
+
+    public function academicAlert(): ?string
+    {
+        $review = $this->academicReadinessReviews->sortByDesc('reviewed_at')->first();
+        if ($review?->status === 'ready_for_assessment') {
+            return null;
+        }
+
+        return $review?->blocking_issues ? implode(' ', $review->blocking_issues) : 'Kesiapan akademik belum terverifikasi.';
+    }
+
     public function assessmentVenue(): string
     {
         $key = \App\Support\PkpaPreceptorAssessment::keyFor($this);

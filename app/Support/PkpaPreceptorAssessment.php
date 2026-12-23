@@ -33,12 +33,7 @@ class PkpaPreceptorAssessment
     public static function readyForLink(PkpaRotationComponentScore $score): bool
     {
         $run = $score->assessment?->rotationRun;
-        $readiness = $run?->academicReadinessReviews->sortByDesc('reviewed_at')->first();
-
-        return $run && $run->practice_site_id && ! $run->cancelled_at
-            && ! in_array($run->status, ['cancelled', 'superseded'], true)
-            && in_array($run->enrollment?->status, ['active', 'completed'], true)
-            && $readiness?->status === 'ready_for_assessment' && (bool) $readiness->operational_complete
+        return $run && $run->practice_site_id && $run->assessmentBlockReason() === null
             && self::recipientKey($score) !== null && self::supports($score);
     }
 
