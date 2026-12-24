@@ -3,98 +3,110 @@
 @section('page_title', 'Pemantauan Mahasiswa')
 @section('content')
 @php
-    $totalRuns = $runs->count();
-    $runGroups = $runs->groupBy(fn ($run) => $run->practice_domain_id ?: 'lainnya');
-    $tabs = [
-        'overview' => ['label' => 'Ringkasan', 'count' => null],
-        'validation' => ['label' => 'Perlu Validasi', 'count' => $readyLogbookCount],
-        'history' => ['label' => 'Riwayat Logbook', 'count' => $historyLogbookCount],
-        'attendance' => ['label' => 'Presensi', 'count' => $readyAttendanceCount],
-    ];
+    $filters = request()->only('q', 'domain', 'date_from', 'date_to');
+    $field = 'mt-1 block h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 font-normal text-slate-900';
+    $tabs = ['overview' => 'Ringkasan', 'validation' => 'Perlu Validasi', 'history' => 'Riwayat'];
+    $selectable = fn ($day) => $day->attendanceReady() || $day->logbookReady();
 @endphp
-<div class="space-y-5">
-    <section class="grid grid-cols-3 gap-2 sm:gap-4" aria-label="Ringkasan pemantauan">
-        <article class="min-w-0 border-l-4 border-slate-300 bg-white p-3 sm:p-4">
-            <p class="min-h-8 text-xs font-bold text-slate-600">Penempatan Bimbingan</p>
-            <p class="mt-1 text-2xl font-black tabular-nums text-slate-950">{{ $totalRuns }}</p>
-        </article>
-        <article class="min-w-0 border-l-4 border-amber-300 bg-white p-3 sm:p-4">
-            <p class="min-h-8 text-xs font-bold text-amber-800">{{ $tab === 'attendance' ? 'Presensi Perlu Diperiksa' : 'Siap Validasi Akhir' }}</p>
-            <p class="mt-1 text-2xl font-black tabular-nums text-amber-800">{{ $tab === 'attendance' ? $readyAttendanceCount : $readyLogbookCount }}</p>
-        </article>
-        <article class="min-w-0 border-l-4 border-emerald-300 bg-white p-3 sm:p-4">
-            <p class="min-h-8 text-xs font-bold text-emerald-700">{{ $tab === 'attendance' ? 'Presensi Disetujui' : 'Validasi Selesai' }}</p>
-            <p class="mt-1 text-2xl font-black tabular-nums text-emerald-700">{{ $tab === 'attendance' ? $approvedAttendanceCount : $completedLogbookCount }}</p>
-        </article>
-    </section>
-
-    <nav class="flex gap-1 overflow-x-auto border-b border-sky-200" aria-label="Tampilan pemantauan mahasiswa">
-        @foreach($tabs as $key => $tabItem)
-            <a href="{{ route('internal-supervisor.pkpa-operations.index', ['tab' => $key]) }}" @if($tab === $key) aria-current="page" @endif class="inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 py-2 text-sm font-bold {{ $tab === $key ? 'border-cyan-700 text-cyan-800' : 'border-transparent text-slate-500 hover:text-slate-800' }}">
-                {{ $tabItem['label'] }}
-                @if($tabItem['count'] !== null)<span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{{ $tabItem['count'] }}</span>@endif
-            </a>
-        @endforeach
-    </nav>
-
-    @if($tab !== 'overview')
-        <form method="GET" class="grid gap-3 border-y border-slate-200 bg-white p-4 sm:grid-cols-2 {{ $tab === 'attendance' ? 'xl:grid-cols-3' : 'xl:grid-cols-[minmax(180px,1.5fr)_minmax(160px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_auto]' }}">
-            <input type="hidden" name="tab" value="{{ $tab }}">
-            @if($tab === 'attendance')
-                <label class="grid min-w-0 gap-2 text-sm font-semibold">Status presensi<select name="attendance_status" class="h-11 w-full border border-slate-300 bg-white px-3 text-sm"><option value="ready" @selected($attendanceStatus === 'ready')>Perlu Diperiksa</option><option value="completed" @selected($attendanceStatus === 'completed')>Disetujui</option><option value="revision" @selected($attendanceStatus === 'revision')>Revisi / Ditolak</option><option value="all" @selected($attendanceStatus === 'all')>Semua Presensi</option></select></label>
-            @endif
-            <label class="grid min-w-0 gap-2 text-sm font-semibold">Mahasiswa atau tempat<input name="q" value="{{ request('q') }}" placeholder="Cari nama atau tempat praktik" class="h-11 w-full min-w-0 border border-slate-300 bg-white px-3 text-sm"></label>
-            <label class="grid min-w-0 gap-2 text-sm font-semibold">Wahana<select name="domain" class="h-11 w-full min-w-0 border border-slate-300 bg-white px-3 text-sm"><option value="">Semua wahana</option>@foreach($runs->pluck('practiceDomain')->filter()->unique('id') as $domain)<option value="{{ $domain->id }}" @selected(request('domain') == $domain->id)>{{ $domain->name }}</option>@endforeach</select></label>
-            <label class="grid min-w-0 gap-2 text-sm font-semibold">Dari tanggal<input type="date" name="date_from" value="{{ request('date_from') }}" class="h-11 w-full min-w-0 border border-slate-300 bg-white px-3 text-sm"></label>
-            <label class="grid min-w-0 gap-2 text-sm font-semibold">Sampai tanggal<input type="date" name="date_to" value="{{ request('date_to') }}" class="h-11 w-full min-w-0 border border-slate-300 bg-white px-3 text-sm"></label>
-            <div class="flex items-end gap-2"><button class="h-11 rounded-lg bg-cyan-700 px-4 text-sm font-bold text-white hover:bg-cyan-800">Terapkan</button><a href="{{ route('internal-supervisor.pkpa-operations.index', ['tab' => $tab]) }}" class="inline-flex h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-50">Reset</a></div>
-        </form>
+<div class="space-y-4">
+    @if($errors->any())<div role="alert" class="bg-rose-50 p-3 text-rose-800">{{ $errors->first() }}</div>@endif
+    @if($selectedRun)
+        <a class="font-semibold text-cyan-800" href="{{ route('internal-supervisor.pkpa-operations.index') }}">Semua mahasiswa bimbingan</a>
+        <h2 class="text-lg font-bold">{{ $selectedRun->studentDisplayName() }} &middot; {{ $selectedRun->practiceSite?->name }}</h2>
     @endif
-
+    <div class="border-y border-slate-200 bg-white px-4 pt-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="text-lg font-bold">Presensi &amp; Logbook</h2>
+            <p class="text-sm text-slate-600">{{ $runs->count() }} penempatan &middot; {{ $history->count() }} catatan harian &middot; {{ $history->filter->complete()->count() }} selesai</p>
+        </div>
+        <nav aria-label="Pemantauan harian" class="mt-3 flex flex-wrap gap-x-5 text-sm font-bold">
+            @foreach($tabs as $key => $label)
+                <a href="{{ request()->url().'?'.http_build_query(['tab' => $key] + $filters) }}"
+                    @if($tab === $key) aria-current="page" @endif
+                    class="border-b-2 py-3 {{ $tab === $key ? 'border-cyan-700 text-cyan-800' : 'border-transparent text-slate-600 hover:text-cyan-800' }}">
+                    {{ $label }}
+                    @if($key !== 'overview')<span class="ml-1 rounded bg-slate-100 px-2 py-1 text-xs">{{ $key === 'validation' ? $pending->count() : $history->count() }}</span>@endif
+                </a>
+            @endforeach
+        </nav>
+        <form class="grid gap-3 border-t border-slate-100 py-4 text-sm font-semibold sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end">
+            <input type="hidden" name="tab" value="{{ $tab }}">
+            <label class="min-w-0 flex-1">Mahasiswa, tempat atau kegiatan
+                <input name="q" type="search" value="{{ request('q') }}" placeholder="Nama, NIM, tempat, kegiatan" class="{{ $field }}">
+            </label>
+            @unless($selectedRun)
+                <label class="min-w-0">Wahana
+                    <select name="domain" class="{{ $field }}"><option value="">Semua wahana</option>
+                        @foreach($domains as $domain)<option value="{{ $domain->id }}" @selected(request('domain') == $domain->id)>{{ $domain->name }}</option>@endforeach
+                    </select>
+                </label>
+            @endunless
+            @foreach(['date_from' => 'Dari tanggal', 'date_to' => 'Sampai tanggal'] as $key => $label)
+                <label class="min-w-0">{{ $label }}<input type="date" name="{{ $key }}" value="{{ request($key) }}" class="{{ $field }}"></label>
+            @endforeach
+            @if($tab === 'history')
+                <label>Status
+                    <select name="status" class="{{ $field }}">
+                        @if($status === 'attendance_approved')<option selected value="attendance_approved">Presensi disetujui</option>@endif
+                        @if($status === 'attendance_revision')<option selected value="attendance_revision">Presensi perlu revisi / ditolak</option>@endif
+                        @foreach(['' => 'Semua status', 'completed' => 'Selesai', 'revision' => 'Revisi / ditolak', 'missing' => 'Belum lengkap'] as $key => $label)
+                            <option value="{{ $key }}" @selected($key === $status)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            @endif
+            <div class="flex items-end gap-3">
+                <button class="h-11 rounded-lg bg-cyan-700 px-4 text-white">Terapkan</button>
+                <a class="py-3 text-cyan-800" href="{{ request()->url() }}?tab={{ $tab }}">Reset</a>
+            </div>
+        </form>
+    </div>
     @if($tab === 'overview')
-        @forelse($runGroups as $domainId => $domainRuns)
-            @php
-                $domain = $domainRuns->first()?->practiceDomain;
-            @endphp
-            <x-pkpa.domain-group :name="$domain?->name ?? 'Wahana lainnya'" :code="$domain?->code" :count="$domainRuns->count()" :anchor="'wahana-'.$domainId">
-                <div class="grid gap-4 lg:grid-cols-2">
-                    @foreach($domainRuns as $run)
-                        <article class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-sky-100">
-                            <h2 class="text-xl font-black text-slate-950">{{ $run->studentDisplayName() }}</h2>
-                            <p class="mt-1 text-sm text-slate-500">{{ $run->studentDisplaySecondary() }}</p>
-                            <p class="mt-3 text-sm font-semibold text-slate-700">{{ $run->practiceSite?->name }}</p>
-                            <p class="mt-2 text-sm text-slate-500">{{ $run->logbookEntries->whereIn('status', \App\Models\PkpaLogbookEntry::internalReviewStatuses())->count() }} siap divalidasi · {{ $run->logbookEntries->where('status', 'internal_approved')->count() }} selesai</p>
-                            <a href="{{ route('internal-supervisor.pkpa-operations.show', $run) }}" class="mt-4 inline-flex min-h-10 items-center justify-center rounded-lg bg-cyan-700 px-4 py-2 text-sm font-bold text-white">Buka Detail</a>
-                        </article>
-                    @endforeach
+        <div class="divide-y divide-slate-200 bg-white">
+            @forelse($runs as $run)
+                @php($items = $groups[$run->id])
+                <div class="flex flex-wrap items-center justify-between gap-4 p-4 text-sm">
+                    <div class="min-w-0 flex-1">
+                        <h3 class="font-bold">{{ $run->studentDisplayName() }} &middot; {{ $run->practiceDomain?->name }}</h3>
+                        <p class="text-slate-600">{{ $run->practiceSite?->name }}</p>
+                        <p class="mt-2">{{ $items->whereNotNull('attendance')->count() }} presensi &middot; {{ $items->whereNotNull('logbook')->count() }} logbook &middot; {{ $items->filter->complete()->count() }} hari selesai</p>
+                    </div>
+                    <div class="flex flex-wrap gap-4 font-semibold text-cyan-800">
+                        <a href="{{ route('internal-supervisor.pkpa-operations.show', ['run' => $run, 'tab' => 'validation'] + $filters) }}">{{ $items->filter->pending()->count() }} perlu validasi</a>
+                        <a href="{{ route('internal-supervisor.pkpa-operations.show', ['run' => $run, 'tab' => 'history'] + $filters) }}">Riwayat</a>
+                    </div>
                 </div>
-            </x-pkpa.domain-group>
-        @empty
-            <div class="rounded-lg bg-white p-6 text-sm text-slate-500 shadow-sm ring-1 ring-sky-100">Belum ada mahasiswa yang dapat dipantau.</div>
-        @endforelse
-    @elseif($tab === 'attendance')
-        @if($errors->any())<p class="rounded-lg bg-rose-50 p-4 text-sm text-rose-800">{{ $errors->first() }}</p>@endif
-        <x-pkpa.bulk-validation :action="route('internal-supervisor.pkpa-attendance.bulk-approve')" label="Setujui Presensi Terpilih" />
-        @include('shared.pkpa-internal-attendance-workspace-list')
-    @elseif($tab === 'validation')
-        @if($errors->any())<p class="rounded-lg bg-rose-50 p-4 text-sm text-rose-800">{{ $errors->first() }}</p>@endif
-        <x-pkpa.bulk-validation :action="route('internal-supervisor.pkpa-logbooks.bulk-approve')" />
-        @include('shared.pkpa-logbook-workspace-list', [
-            'logbookEntries' => $logbookEntries,
-            'routePrefix' => 'internal-supervisor',
-            'actionLabel' => 'Lihat & Validasi',
-            'bulkSelection' => true,
-            'emptyTitle' => 'Belum ada logbook siap validasi akhir.',
-            'emptyDescription' => 'Logbook yang dikirim mahasiswa akan tampil di sini.',
-        ])
+            @empty
+                <p class="p-5">Tidak ada penempatan sesuai filter.</p>
+            @endforelse
+        </div>
     @else
-        @include('shared.pkpa-logbook-workspace-list', [
-            'logbookEntries' => $logbookEntries,
-            'routePrefix' => 'internal-supervisor',
-            'actionLabel' => 'Lihat Detail',
-            'emptyTitle' => 'Belum ada riwayat logbook.',
-            'emptyDescription' => 'Logbook mahasiswa yang telah dikirim akan tampil di sini.',
-        ])
+        @if($tab === 'validation' && $days->getCollection()->contains($selectable))
+            <x-pkpa.bulk-validation :action="route('internal-supervisor.pkpa-operations.approve-days')" />
+        @endif
+        @forelse($days->getCollection()->groupBy('run.id') as $runId => $items)
+            @php($run = $items->first()->run)
+            <section class="divide-y divide-slate-200 border-y border-slate-200 bg-white">
+                <header class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-4">
+                    <div>
+                        <h3 class="font-bold">{{ $run->studentDisplayName() }} <span class="text-sm font-normal">{{ $run->studentDisplaySecondary() }}</span></h3>
+                        <p class="text-sm text-slate-600">{{ $run->practiceDomain?->name }} &middot; {{ $run->practiceSite?->name }}</p>
+                    </div>
+                    @if($tab === 'validation' && $items->contains($selectable))
+                        <label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+                            <input type="checkbox" class="h-5 w-5 accent-cyan-700" data-bulk-group-select="{{ $runId }}">
+                            Pilih mahasiswa ini ({{ $items->filter($selectable)->count() }} hari di halaman ini)
+                        </label>
+                    @endif
+                </header>
+                @foreach($items as $day)
+                    @include('internal-supervisor.pkpa-operations.day')
+                @endforeach
+            </section>
+        @empty
+            <p class="bg-white p-6 text-center text-slate-600">{{ $tab === 'validation' ? 'Tidak ada presensi atau logbook yang perlu diperiksa.' : 'Tidak ada catatan harian sesuai filter.' }}</p>
+        @endforelse
+        {{ $days->links() }}
     @endif
 </div>
 @endsection

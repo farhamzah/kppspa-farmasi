@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\PkpaRotationOperationRule;
 use App\Models\PkpaRotationProgressSnapshot;
 use App\Models\PkpaRotationRun;
+use App\Support\PkpaDailyActivity;
 use Carbon\CarbonPeriod;
 
 class PkpaRotationProgressService
@@ -19,7 +20,24 @@ class PkpaRotationProgressService
         $attendanceSubmitted = $run->attendanceRecords()->whereIn('submission_status', ['submitted', 'approved', 'revision_requested', 'rejected'])->count();
         $attendanceApproved = $run->attendanceRecords()->where('submission_status', 'approved')->count();
         $attendanceProblem = $run->attendanceRecords()->whereIn('submission_status', ['revision_requested', 'rejected'])->count();
-        $expectedLogbooks = $this->expectedLogbooks($rule, $totalDays);
+        $logbookDays = $totalDays;
+        $elapsedLogbookDays = $elapsedDays;
+        if ($rule?->logbook_required && $rule->logbook_frequency === 'daily') {
+            // An approved absence removes a weekday target, never an existing approved logbook.
+            $absences = $run->attendanceRecords()->where('submission_status', 'approved')
+                ->whereIn('attendance_type', PkpaDailyActivity::EXEMPT_TYPES)
+                ->whereDate('attendance_date', '>=', $run->scheduled_start_date)
+                ->whereDate('attendance_date', '<=', $run->scheduled_end_date)
+                ->get(['attendance_date'])->pluck('attendance_date')->reject->isWeekend();
+            if ($absences->isNotEmpty()) {
+                $completed = $run->logbookEntries()->where('status', 'internal_approved')
+                    ->get(['entry_date'])->pluck('entry_date')->map->toDateString();
+                $exempt = $absences->map->toDateString()->unique()->diff($completed);
+                $logbookDays = max(0, $totalDays - $exempt->count());
+                $elapsedLogbookDays = max(0, $elapsedDays - $exempt->filter(fn ($date) => $date <= $today)->count());
+            }
+        }
+        $expectedLogbooks = $this->expectedLogbooks($rule, $logbookDays);
         $logbookSubmitted = $run->logbookEntries()->whereIn('status', ['submitted', 'field_approved', 'internal_approved', 'revision_requested', 'rejected'])->count();
         $logbookApproved = $run->logbookEntries()->where('status', 'internal_approved')->count();
         $logbookRevision = $run->logbookEntries()->where('status', 'revision_requested')->count();
@@ -28,7 +46,7 @@ class PkpaRotationProgressService
         if ($rule?->attendance_required && $attendanceApproved < max($elapsedDays, (int) ($rule->minimum_approved_attendance_days ?? 0))) {
             $issues[] = 'Presensi tervalidasi belum memenuhi target berjalan.';
         }
-        if ($rule?->logbook_required && $logbookApproved < max(min($expectedLogbooks, $elapsedDays), (int) ($rule->minimum_logbook_entries ?? 0))) {
+        if ($rule?->logbook_required && $logbookApproved < max(min($expectedLogbooks, $elapsedLogbookDays), (int) ($rule->minimum_logbook_entries ?? 0))) {
             $issues[] = 'Logbook tervalidasi belum memenuhi target.';
         }
         if ($attendanceProblem > 0 || $logbookRevision > 0) {
@@ -92,7 +110,7 @@ class PkpaRotationProgressService
         return match ($rule->logbook_frequency) {
             'weekly' => (int) ceil($businessDays / 5),
             'flexible' => (int) $rule->minimum_logbook_entries,
-            default => $businessDays,
+            default => max($businessDays, (int) $rule->minimum_logbook_entries),
         };
     }
 

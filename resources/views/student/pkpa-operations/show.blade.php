@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Detail Rotasi PKPA')
-@section('page_title', 'Detail Rotasi PKPA')
+@section('title', 'Presensi & Logbook')
+@section('page_title', 'Presensi & Logbook')
 @section('content')
 @php
     $attendanceStatuses = [
@@ -19,9 +19,6 @@
         'rejected' => 'Ditolak',
     ];
     $attendanceDraftCount = $run->attendanceRecords->whereIn('submission_status', ['draft', 'revision_requested'])->count();
-    $attendanceSubmittedCount = $run->attendanceRecords->where('submission_status', 'submitted')->count();
-    $logbookDraftCount = $run->logbookEntries->whereIn('status', ['draft', 'revision_requested'])->count();
-    $logbookSubmittedCount = $run->logbookEntries->where('status', 'submitted')->count();
     $logbookFinalCount = $run->logbookEntries->where('status', 'internal_approved')->count();
     $assignmentSupervisors = $run->currentAssignment?->supervisors ?? collect();
     $fieldSupervisor = $run->activeSupervisor('field')
@@ -40,13 +37,13 @@
             optional($run->scheduled_end_date)->format('d M Y'),
         ])->filter()->implode(' - ')) ?: '-',
         'Preseptor' => $fieldSupervisor?->name_snapshot ?: '-',
+        'Pembimbing Dalam' => $internalSupervisor?->name_snapshot ?: '-',
     ];
     $editableLogbookStatuses = ['draft', 'revision_requested'];
     $editableAttendanceStatuses = ['draft', 'revision_requested'];
-    $attendanceList = $run->attendanceRecords->sortByDesc(fn ($record) => sprintf('%d-%s', $record->submission_status === 'submitted' ? 2 : ($record->submission_status === 'draft' ? 0 : 1), optional($record->attendance_date)->format('Y-m-d')))->values();
-    $logbookList = $run->logbookEntries->sortByDesc(fn ($entry) => optional($entry->entry_date)->format('Y-m-d'))->values();
-    $revisionLogbooks = $logbookList->where('status', 'revision_requested');
-    $revisionAttendance = $attendanceList->where('submission_status', 'revision_requested');
+    $days = \App\Support\PkpaDailyActivity::forRun($run, true);
+    $revisionLogbooks = $run->logbookEntries->where('status', 'revision_requested');
+    $revisionAttendance = $run->attendanceRecords->where('submission_status', 'revision_requested');
 @endphp
 <div class="space-y-5">
     @if(session('status'))<div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{{ session('status') }}</div>@endif
@@ -77,9 +74,6 @@
         <p class="text-xs font-black uppercase tracking-widest text-cyan-700">{{ $run->practiceDomain?->name }}</p>
         <h2 class="mt-1 text-2xl font-black text-slate-950">{{ $run->practiceSite?->name }}</h2>
         <p class="mt-2 text-sm text-slate-500">{{ $run->scheduled_start_date?->format('d M Y') }} - {{ $run->scheduled_end_date?->format('d M Y') }} / status {{ str($run->status)->replace('_', ' ')->headline() }}</p>
-        <div class="mt-4 rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-            Draf hanya terlihat oleh Anda. Logbook dikirim ke Pembimbing Dalam untuk diperiksa dan disetujui. Presensi memiliki proses pemeriksaan tersendiri.
-        </div>
         <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div class="rounded-xl bg-slate-50 px-4 py-3">
                 <p class="text-xs font-black uppercase tracking-widest text-slate-500">Kemajuan</p>
@@ -90,8 +84,8 @@
                 <p class="mt-1 font-black text-slate-950">{{ $attendanceDraftCount }}</p>
             </div>
             <div class="rounded-xl bg-cyan-50 px-4 py-3 ring-1 ring-cyan-100">
-                <p class="text-xs font-black uppercase tracking-widest text-cyan-700">Kiriman Menunggu Pemeriksaan</p>
-                <p class="mt-1 font-black text-slate-950">{{ $attendanceSubmittedCount + $logbookSubmittedCount }}</p>
+                <p class="text-xs font-black uppercase tracking-widest text-cyan-700">Hari Menunggu Pemeriksaan</p>
+                <p class="mt-1 font-black text-slate-950">{{ $days->filter->pending()->count() }}</p>
             </div>
             <div class="rounded-xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-100">
                 <p class="text-xs font-black uppercase tracking-widest text-emerald-700">Logbook Validasi Final</p>
@@ -99,20 +93,8 @@
             </div>
         </div>
     </section>
-    <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-sky-100">
-        <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div>
-                <p class="text-xs font-black uppercase tracking-widest text-cyan-700">Identitas Logbook Harian</p>
-                <h3 class="mt-2 text-2xl font-black text-slate-950">Informasi Dasar Rotasi</h3>
-                <p class="mt-2 max-w-3xl text-sm text-slate-500">Bagian ini membantu mahasiswa memastikan logbook diisi pada rotasi, wahana, dan periode yang benar sebelum menulis aktivitas harian.</p>
-            </div>
-            @if($internalSupervisor)
-                <div class="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
-                    <p class="text-xs font-black uppercase tracking-widest text-slate-500">Pembimbing Dalam</p>
-                    <p class="mt-1 font-black text-slate-950">{{ $internalSupervisor->name_snapshot }}</p>
-                </div>
-            @endif
-        </div>
+    <details class="rounded-lg border border-slate-200 bg-white p-4">
+        <summary class="cursor-pointer font-bold text-cyan-800">Identitas Logbook Harian</summary>
         <dl class="mt-6 grid gap-x-8 gap-y-4 lg:grid-cols-2">
             @foreach($identityRows as $label => $value)
                 <div class="border-b border-dashed border-slate-200 pb-3">
@@ -121,58 +103,142 @@
                 </div>
             @endforeach
         </dl>
-    </section>
-
-    <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-sky-100">
-        <h3 class="text-2xl font-black text-slate-950">Presensi Harian</h3>
-        <p class="mt-2 max-w-3xl text-sm text-slate-500">{{ $attendanceDraftCount }} draf · {{ $attendanceSubmittedCount }} presensi menunggu Pembimbing Dalam.</p>
-        <form method="POST" action="{{ route('student.pkpa-operations.attendance.store', $run) }}" class="mt-6 grid gap-5 lg:grid-cols-2" id="attendance-form">
+    </details>
+    <section class="bg-white p-4 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xl font-bold">Catatan harian</h3>
+            <a href="#riwayat" class="font-semibold text-cyan-800">Riwayat ({{ $days->count() }} hari)</a>
+        </div>
+        <form method="POST" action="{{ route('student.pkpa-operations.daily.store', $run) }}" id="daily-form" class="mt-4 scroll-mt-32 space-y-5">
             @csrf
-            <input type="hidden" name="attendance_record_id" id="attendance_record_id">
-            <label class="grid gap-2">
+            <div class="grid gap-4 sm:grid-cols-2">
+            <label class="grid min-w-0 gap-2">
                 <span class="text-sm font-black text-slate-700">Tanggal Praktik</span>
-                <input name="attendance_date" id="attendance_date" type="date" class="rounded-2xl border-slate-200 px-4 py-3 text-base" required>
+                <input name="attendance_date" id="attendance_date" type="date" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base" required>
             </label>
-            <label class="grid gap-2">
+                <label class="grid min-w-0 gap-2">
+                    <span class="text-sm font-bold">Isian hari ini</span>
+                    <select id="daily-mode" name="mode" class="w-full rounded-lg border border-slate-300 px-4 py-3">
+                        <option value="both">Presensi &amp; logbook</option>
+                        <option value="attendance">Presensi saja</option>
+                        <option value="logbook">Logbook saja</option>
+                    </select>
+                </label>
+            </div>
+            <fieldset id="attendance-fields" class="min-w-0 border-t border-slate-200 pt-3">
+                <legend class="pr-3 font-bold">Presensi</legend>
+            <input type="hidden" name="attendance_record_id" id="attendance_record_id">
+                <div class="grid gap-4 sm:grid-cols-3">
+            <label class="grid min-w-0 gap-2">
                 <span class="text-sm font-black text-slate-700">Status Kehadiran</span>
-                <select name="attendance_type" id="attendance_type" class="rounded-2xl border-slate-200 px-4 py-3 text-base">
+                <select name="attendance_type" id="attendance_type" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base">
                     <option value="present">Hadir</option>
                     <option value="sick">Sakit</option>
                     <option value="permit">Izin</option>
                     <option value="institution_closed">Tempat tutup</option>
                 </select>
             </label>
-            <label class="grid gap-2">
+            <label class="grid min-w-0 gap-2">
                 <span class="text-sm font-black text-slate-700">Jam Masuk</span>
-                <input name="check_in_time" id="check_in_time" type="time" class="rounded-2xl border-slate-200 px-4 py-3 text-base">
+                <input name="check_in_time" id="check_in_time" type="time" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base">
             </label>
-            <label class="grid gap-2">
+            <label class="grid min-w-0 gap-2">
                 <span class="text-sm font-black text-slate-700">Jam Pulang</span>
-                <input name="check_out_time" id="check_out_time" type="time" class="rounded-2xl border-slate-200 px-4 py-3 text-base">
+                <input name="check_out_time" id="check_out_time" type="time" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base">
             </label>
-            <label class="grid gap-2 lg:col-span-2">
+            <label class="grid gap-2 sm:col-span-3">
                 <span class="text-sm font-black text-slate-700">Catatan Presensi</span>
-                <textarea name="student_notes" id="student_notes" rows="4" class="rounded-2xl border-slate-200 px-4 py-3 text-base" placeholder="Tuliskan keterangan singkat bila diperlukan, misalnya kegiatan utama hari ini atau alasan jika jam tidak lengkap."></textarea>
+                <textarea name="student_notes" id="student_notes" rows="2" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base" placeholder="Tuliskan keterangan singkat bila diperlukan, misalnya kegiatan utama hari ini atau alasan jika jam tidak lengkap."></textarea>
             </label>
+                </div>
+            </fieldset>
+            <p id="exemption" hidden class="border-l-4 border-cyan-500 bg-cyan-50 p-3 text-sm">Logbook tidak wajib. Hanya presensi yang disimpan.</p>
+            <fieldset id="logbook-fields" class="min-w-0 space-y-4 border-t border-slate-200 pt-3">
+                <legend class="pr-3 font-bold">Logbook</legend>
+            <input type="hidden" name="id" id="logbook_id">
+            <div id="logbook-edit-review" hidden class="border-l-4 border-amber-400 bg-amber-50 p-4">
+                <p class="font-bold text-amber-950">Catatan Pemeriksa</p>
+                <p id="logbook-edit-review-text" class="mt-2 whitespace-pre-wrap break-words text-sm text-amber-950"></p>
+            </div>
+                <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
+                <label class="grid min-w-0 gap-2">
+                    <span class="text-sm font-black text-slate-700">Unit atau Kegiatan</span>
+                    <input name="title" id="logbook_title" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base" placeholder="Contoh: Pelayanan resep, konseling pasien, stock opname" required>
+                </label>
+                <label class="grid min-w-0 gap-2">
+                    <span class="text-sm font-black text-slate-700">Durasi Praktik dalam Menit</span>
+                    <input name="practice_minutes" id="logbook_practice_minutes" type="number" min="0" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base" placeholder="Contoh: 420">
+                </label>
+                </div>
+            <label class="grid min-w-0 gap-2">
+                <span class="text-sm font-black text-slate-700">Uraian Aktivitas</span>
+                <textarea name="activity_summary" id="logbook_activity_summary" rows="3" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base" placeholder="Tuliskan aktivitas yang benar-benar dikerjakan hari ini secara runtut dan jelas." required></textarea>
+            </label>
+                <div class="grid gap-4 md:grid-cols-2">
+            <label class="grid min-w-0 gap-2">
+                <span class="text-sm font-black text-slate-700">Kompetensi yang Dicapai</span>
+                <textarea name="learning_outcomes" id="logbook_learning_outcomes" rows="3" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base" placeholder="Tuliskan kompetensi, kemampuan, atau pembelajaran yang diperoleh dari aktivitas hari ini." required></textarea>
+            </label>
+
+            <label class="grid min-w-0 gap-2">
+                <span class="text-sm font-black text-slate-700">Refleksi Mahasiswa</span>
+                <textarea name="reflection" id="logbook_reflection" rows="3" class="w-full min-w-0 rounded-lg border border-slate-300 px-4 py-3 text-base" placeholder="Tuliskan refleksi singkat: hal yang dipahami, kesulitan, dan perbaikan untuk praktik berikutnya." required></textarea>
+            </label>
+                </div>
+            <div class="border-y border-slate-200 py-5">
+                <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+                    <div>
+                        <h4 class="text-base font-black text-slate-900">Bukti Kegiatan</h4>
+                        <p class="mt-1 text-sm text-slate-500">Simpan tautan bukti di Google Drive agar dapat langsung dikirim bersama logbook tanpa membebani penyimpanan sistem.</p>
+                    </div>
+                    <span class="text-xs font-bold text-slate-500">Opsional</span>
+                </div>
+                <div id="evidence-link-list" class="mt-4 space-y-3">
+                    <div data-evidence-link-row class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+                        <label class="grid min-w-0 gap-2">
+                            <span class="text-sm font-black text-slate-700">Tautan Bukti</span>
+                            <input name="evidence_links[0][external_url]" type="url" class="rounded-xl border-slate-200 bg-white px-4 py-3 text-base" placeholder="https://drive.google.com/file/d/.../view">
+                        </label>
+                        <label class="grid min-w-0 gap-2">
+                            <span class="text-sm font-black text-slate-700">Judul Bukti</span>
+                            <input name="evidence_links[0][link_label]" class="rounded-xl border-slate-200 bg-white px-4 py-3 text-base" placeholder="Contoh: Foto kegiatan pelayanan resep">
+                        </label>
+                        <button type="button" data-remove-evidence-link class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-700">Hapus</button>
+                    </div>
+                </div>
+                <div class="mt-3 flex flex-wrap items-center gap-3">
+                    <button type="button" id="add-evidence-link" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2 text-sm font-black text-cyan-800">Tambah Tautan Bukti</button>
+                    <p class="text-xs text-slate-500">Tambahkan lebih dari satu tautan bila bukti kegiatan berada pada beberapa file atau folder.</p>
+                </div>
+                @error('external_url')
+                    <span class="mt-3 block text-xs font-semibold text-rose-600">{{ $message }}</span>
+                @enderror
+            </div>
+            </fieldset>
             <div class="flex flex-wrap gap-3 lg:col-span-2">
-                <button id="attendance-submit-button" name="submission_action" value="submit" class="inline-flex min-h-14 flex-1 items-center justify-center rounded-2xl bg-cyan-700 px-5 py-3 text-base font-black text-white">Kirim ke Pembimbing Dalam</button>
+                <button id="attendance-submit-button" name="submission_action" value="submit" class="inline-flex min-h-14 flex-1 items-center justify-center rounded-2xl bg-cyan-700 px-5 py-3 text-base font-black text-white">Kirim catatan harian</button>
                 <button id="attendance-draft-button" name="submission_action" value="draft" class="inline-flex min-h-14 items-center justify-center rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700">Simpan sebagai Draf</button>
                 <button type="button" id="attendance-reset-button" class="inline-flex min-h-14 items-center justify-center rounded-2xl border border-slate-200 px-5 py-3 text-base font-black text-slate-700">Form Baru</button>
             </div>
         </form>
-        <div class="mt-8 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h4 class="text-lg font-black text-slate-950">Daftar Presensi</h4>
-                    <p class="text-sm text-slate-500">Item terkirim dan sedang diproses ditampilkan lebih dahulu. Draf tetap dapat diedit, dihapus, atau dikirim.</p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="inline-flex rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200">Urut tanggal</span>
-                    <span class="inline-flex rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200">{{ $attendanceList->count() }} entri</span>
-                </div>
-            </div>
-            <div class="mt-4 space-y-3">
-                @forelse($attendanceList as $record)
+    </section>
+    <section id="riwayat" class="scroll-mt-28 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xl font-bold">Riwayat harian</h3>
+            <span class="text-sm text-slate-600">Tanggal terbaru</span>
+        </div>
+        @forelse($days as $day)
+            @php($record = $day->attendance)
+            @php($entry = $day->logbook)
+            <article class="border-y border-slate-200 bg-white p-4">
+                <header class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h4 class="font-bold">{{ ($record?->attendance_date ?? $entry->entry_date)->translatedFormat('l, d M Y') }}</h4>
+                    @if($record && $entry && in_array($record->submission_status, $editableAttendanceStatuses, true) && in_array($entry->status, $editableLogbookStatuses, true) && ! $day->exempt())
+                        <button type="button" data-edit-day class="font-semibold text-cyan-800">Edit keduanya</button>
+                    @endif
+                </header>
+                <div class="grid items-start gap-3 xl:grid-cols-2">
+                @if($record)
                     <details id="presensi-{{ $record->id }}" @if($record->submission_status === 'revision_requested') open @endif class="group scroll-mt-6 rounded-2xl {{ $record->submission_status === 'draft' ? 'border border-dashed border-slate-300 bg-slate-50 p-3' : 'bg-white p-4 ring-1 ring-slate-200' }}">
                         <summary class="flex cursor-pointer list-none flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                             <div class="min-w-0">
@@ -180,7 +246,7 @@
                                     <p class="text-base font-black text-slate-950">Presensi {{ $record->attendance_date?->format('d M Y') }}</p>
                                     <span class="inline-flex rounded-full px-3 py-1 text-xs font-bold ring-1 {{ $record->submission_status === 'draft' ? 'bg-slate-100 text-slate-600 ring-slate-200' : ($record->submission_status === 'submitted' ? 'bg-cyan-50 text-cyan-700 ring-cyan-200' : ($record->submission_status === 'approved' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-700 ring-amber-200')) }}">{{ $attendanceStatuses[$record->submission_status] ?? str($record->submission_status)->replace('_', ' ')->headline() }}</span>
                                 </div>
-                                <p class="mt-1 text-sm text-slate-500">{{ $record->attendance_type === 'present' ? 'Hadir' : str($record->attendance_type)->replace('_', ' ')->headline() }}{{ $record->check_in_time || $record->check_out_time ? ' / '.$record->check_in_time.' - '.$record->check_out_time : '' }}</p>
+                                <p class="mt-1 text-sm text-slate-500">{{ \App\Support\PkpaDailyActivity::TYPES[$record->attendance_type] ?? $record->attendance_type }}{{ $record->check_in_time || $record->check_out_time ? ' / '.$record->check_in_time.' - '.$record->check_out_time : '' }}</p>
                             </div>
                             <div class="flex flex-wrap gap-2">
                                 @if(in_array($record->submission_status, $editableAttendanceStatuses, true))
@@ -237,127 +303,10 @@
                             @endif
                         </div>
                     </details>
-                @empty
-                    <div class="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-sm text-slate-500">Belum ada presensi tersimpan.</div>
-                @endforelse
-            </div>
-        </div>
-    </section>
-
-    <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-sky-100">
-        <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-            <div>
-                <p class="text-xs font-black uppercase tracking-widest text-cyan-700">Logbook Harian</p>
-                <h3 class="mt-2 text-2xl font-black text-slate-950">Isi Aktivitas Harian PKPA</h3>
-        <p class="mt-2 max-w-4xl text-sm text-slate-500">{{ config('my_pkpa.preceptor_document_validation_enabled') ? 'Logbook terkirim diperiksa Preseptor lalu Pembimbing Dalam.' : 'Logbook terkirim diperiksa langsung oleh Pembimbing Dalam.' }}</p>
-            </div>
-            <div class="rounded-2xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-                <p class="font-black">Petunjuk Pengisian</p>
-                <p class="mt-1">{{ config('my_pkpa.preceptor_document_validation_enabled') ? 'Logbook harian diperiksa Preseptor dan Pembimbing Dalam.' : 'Logbook harian diperiksa Pembimbing Dalam. Pengesahan Preseptor dilakukan pada hardcopy.' }}</p>
-            </div>
-        </div>
-        <form method="POST" action="{{ route('student.pkpa-logbooks.store', $run) }}" class="mt-6 grid gap-5" id="logbook-form">
-            @csrf
-            <input type="hidden" name="id" id="logbook_id">
-            <div id="logbook-edit-review" hidden class="border-l-4 border-amber-400 bg-amber-50 p-4">
-                <p class="font-bold text-amber-950">Catatan Pemeriksa</p>
-                <p id="logbook-edit-review-text" class="mt-2 whitespace-pre-wrap break-words text-sm text-amber-950"></p>
-            </div>
-            <div class="grid gap-5 lg:grid-cols-2">
-                <label class="grid gap-2">
-                    <span class="text-sm font-black text-slate-700">Tanggal</span>
-                    <input name="entry_date" id="logbook_entry_date" type="date" class="rounded-2xl border-slate-200 px-4 py-3 text-base" required>
-                </label>
-                <label class="grid gap-2">
-                    <span class="text-sm font-black text-slate-700">Unit atau Kegiatan</span>
-                    <input name="title" id="logbook_title" class="rounded-2xl border-slate-200 px-4 py-3 text-base" placeholder="Contoh: Pelayanan resep, konseling pasien, stock opname" required>
-                </label>
-            </div>
-
-            <label class="grid gap-2">
-                <span class="text-sm font-black text-slate-700">Uraian Aktivitas</span>
-                <textarea name="activity_summary" id="logbook_activity_summary" rows="5" class="rounded-2xl border-slate-200 px-4 py-3 text-base" placeholder="Tuliskan aktivitas yang benar-benar dikerjakan hari ini secara runtut dan jelas." required></textarea>
-            </label>
-
-            <label class="grid gap-2">
-                <span class="text-sm font-black text-slate-700">Kompetensi yang Dicapai</span>
-                <textarea name="learning_outcomes" id="logbook_learning_outcomes" rows="4" class="rounded-2xl border-slate-200 px-4 py-3 text-base" placeholder="Tuliskan kompetensi, kemampuan, atau pembelajaran yang diperoleh dari aktivitas hari ini." required></textarea>
-            </label>
-
-            <label class="grid gap-2">
-                <span class="text-sm font-black text-slate-700">Refleksi Mahasiswa</span>
-                <textarea name="reflection" id="logbook_reflection" rows="4" class="rounded-2xl border-slate-200 px-4 py-3 text-base" placeholder="Tuliskan refleksi singkat: hal yang dipahami, kesulitan, dan perbaikan untuk praktik berikutnya." required></textarea>
-            </label>
-
-            <div class="border-y border-slate-200 py-5">
-                <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-                    <div>
-                        <h4 class="text-base font-black text-slate-900">Bukti Kegiatan</h4>
-                        <p class="mt-1 text-sm text-slate-500">Simpan tautan bukti di Google Drive agar dapat langsung dikirim bersama logbook tanpa membebani penyimpanan sistem.</p>
-                    </div>
-                    <span class="text-xs font-bold text-slate-500">Opsional</span>
-                </div>
-                <div id="evidence-link-list" class="mt-4 space-y-3">
-                    <div data-evidence-link-row class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
-                        <label class="grid gap-2">
-                            <span class="text-sm font-black text-slate-700">Tautan Bukti</span>
-                            <input name="evidence_links[0][external_url]" type="url" class="rounded-xl border-slate-200 bg-white px-4 py-3 text-base" placeholder="https://drive.google.com/file/d/.../view">
-                        </label>
-                        <label class="grid gap-2">
-                            <span class="text-sm font-black text-slate-700">Judul Bukti</span>
-                            <input name="evidence_links[0][link_label]" class="rounded-xl border-slate-200 bg-white px-4 py-3 text-base" placeholder="Contoh: Foto kegiatan pelayanan resep">
-                        </label>
-                        <button type="button" data-remove-evidence-link class="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-700">Hapus</button>
-                    </div>
-                </div>
-                <div class="mt-3 flex flex-wrap items-center gap-3">
-                    <button type="button" id="add-evidence-link" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2 text-sm font-black text-cyan-800">Tambah Tautan Bukti</button>
-                    <p class="text-xs text-slate-500">Tambahkan lebih dari satu tautan bila bukti kegiatan berada pada beberapa file atau folder.</p>
-                </div>
-                @error('external_url')
-                    <span class="mt-3 block text-xs font-semibold text-rose-600">{{ $message }}</span>
-                @enderror
-            </div>
-
-            <div class="grid gap-5 lg:grid-cols-2">
-                <label class="grid gap-2">
-                    <span class="text-sm font-black text-slate-700">Durasi Praktik dalam Menit</span>
-                    <input name="practice_minutes" id="logbook_practice_minutes" type="number" min="0" class="rounded-2xl border-slate-200 px-4 py-3 text-base" placeholder="Contoh: 420">
-                </label>
-                <div class="grid gap-2">
-                    <span class="text-sm font-black text-slate-700">Validasi</span>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="rounded-2xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
-                            <p class="text-xs font-black uppercase tracking-widest text-slate-500">Paraf Preseptor</p>
-                            <p class="mt-2 text-sm text-slate-600">{{ config('my_pkpa.preceptor_document_validation_enabled') ? 'Akan tercatat setelah diperiksa Preseptor.' : 'Dilengkapi pada hardcopy.' }}</p>
-                        </div>
-                        <div class="rounded-2xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
-                            <p class="text-xs font-black uppercase tracking-widest text-slate-500">Paraf Dosen Pembimbing</p>
-                            <p class="mt-2 text-sm text-slate-600">Akan tercatat setelah divalidasi Pembimbing Dalam.</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="flex flex-wrap gap-3">
-                <button id="logbook-submit-button" name="submission_action" value="submit" class="inline-flex min-h-14 flex-1 items-center justify-center rounded-2xl bg-cyan-700 px-5 py-3 text-base font-black text-white">Kirim ke Pembimbing Dalam</button>
-                <button id="logbook-draft-button" name="submission_action" value="draft" class="inline-flex min-h-14 items-center justify-center rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700">Simpan sebagai Draf</button>
-                <button type="button" id="logbook-reset-button" class="inline-flex min-h-14 items-center justify-center rounded-2xl border border-slate-200 px-5 py-3 text-base font-black text-slate-700">Form Baru</button>
-            </div>
-        </form>
-        <div class="mt-8 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h4 class="text-lg font-black text-slate-950">Daftar Logbook</h4>
-                    <p class="text-sm text-slate-500">Diurutkan berdasarkan tanggal terbaru agar tidak ada hari yang terlewat. Draf tetap dapat diedit sebelum dikirim.</p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="inline-flex rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200">Tanggal terbaru</span>
-                    <span class="inline-flex rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-600 ring-1 ring-slate-200">{{ $logbookList->count() }} entri</span>
-                </div>
-            </div>
-            <div class="mt-4 space-y-3">
-                @forelse($logbookList as $entry)
+                @else
+                    <button type="button" data-add="attendance" data-date="{{ $day->date }}" class="p-3 text-left font-semibold text-cyan-800">Lengkapi presensi</button>
+                @endif
+                @if($entry)
                     <details id="logbook-{{ $entry->id }}" @if($entry->status === 'revision_requested') open @endif class="group scroll-mt-6 rounded-2xl {{ $entry->status === 'draft' ? 'border border-dashed border-slate-300 bg-slate-50 p-3' : 'bg-white p-4 ring-1 ring-slate-200' }}">
                         <summary class="flex cursor-pointer list-none flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                             <div class="min-w-0">
@@ -373,10 +322,10 @@
                                     <button type="button" class="logbook-edit-button inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700"
                                         data-id="{{ $entry->id }}"
                                         data-entry-date="{{ $entry->entry_date?->format('Y-m-d') }}"
-                                        data-title="{{ e($entry->title) }}"
-                                        data-activity-summary="{{ e($entry->activity_summary) }}"
-                                        data-learning-outcomes="{{ e($entry->learning_outcomes) }}"
-                                        data-reflection="{{ e($entry->reflection) }}"
+                                        data-title="{{ $entry->title }}"
+                                        data-activity-summary="{{ $entry->activity_summary }}"
+                                        data-learning-outcomes="{{ $entry->learning_outcomes }}"
+                                        data-reflection="{{ $entry->reflection }}"
                                         data-review-comments="{{ $entry->reviews->sortByDesc('id')->first()?->comments ?? '' }}"
                                         data-practice-minutes="{{ $entry->practice_minutes ?? '' }}">{{ $entry->status === 'revision_requested' ? 'Perbaiki Logbook' : 'Edit Draft' }}</button>
                                     <form method="POST" action="{{ route('student.pkpa-logbooks.destroy', $entry) }}" onsubmit="return confirm('Hapus logbook draft ini?');">
@@ -497,11 +446,16 @@
                             </div>
                         </div>
                     </details>
-                @empty
-                    <div class="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-sm text-slate-500">Belum ada logbook tersimpan.</div>
-                @endforelse
-            </div>
-        </div>
+                @elseif($day->exempt())
+                    <p class="p-3 text-sm text-slate-600">Logbook tidak wajib</p>
+                @else
+                    <button type="button" data-add="logbook" data-date="{{ $day->date }}" class="p-3 text-left font-semibold text-cyan-800">Lengkapi logbook</button>
+                @endif
+                </div>
+            </article>
+        @empty
+            <p class="bg-white p-4">Belum ada catatan harian.</p>
+        @endforelse
     </section>
 </div>
 <script>
@@ -512,49 +466,22 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     openLinkedEntry();
     window.addEventListener('hashchange', openLinkedEntry);
-    const attendanceForm = document.getElementById('attendance-form');
+    const form = document.getElementById('daily-form');
+    const mode = document.getElementById('daily-mode');
+    const attendanceFields = document.getElementById('attendance-fields');
+    const logbookFields = document.getElementById('logbook-fields');
     const attendanceRecordId = document.getElementById('attendance_record_id');
     const attendanceDate = document.getElementById('attendance_date');
     const attendanceType = document.getElementById('attendance_type');
     const attendanceCheckIn = document.getElementById('check_in_time');
     const attendanceCheckOut = document.getElementById('check_out_time');
     const attendanceNotes = document.getElementById('student_notes');
-    const attendanceSubmitButton = document.getElementById('attendance-submit-button');
-    const attendanceDraftButton = document.getElementById('attendance-draft-button');
-    const attendanceResetButton = document.getElementById('attendance-reset-button');
-
-    document.querySelectorAll('.attendance-edit-button').forEach((button) => {
-        button.addEventListener('click', () => {
-            attendanceRecordId.value = button.dataset.id || '';
-            attendanceDate.value = button.dataset.date || '';
-            attendanceType.value = button.dataset.type || 'present';
-            attendanceCheckIn.value = button.dataset.checkIn || '';
-            attendanceCheckOut.value = button.dataset.checkOut || '';
-            attendanceNotes.value = button.dataset.notes || '';
-            attendanceSubmitButton.textContent = 'Perbarui dan Kirim ke Pembimbing Dalam';
-            attendanceDraftButton.textContent = 'Simpan Perubahan Draf';
-            attendanceForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-    });
-
-    attendanceResetButton?.addEventListener('click', () => {
-        attendanceForm.reset();
-        attendanceRecordId.value = '';
-        attendanceSubmitButton.textContent = 'Kirim ke Pembimbing Dalam';
-        attendanceDraftButton.textContent = 'Simpan sebagai Draf';
-    });
-
-    const logbookForm = document.getElementById('logbook-form');
     const logbookId = document.getElementById('logbook_id');
-    const logbookEntryDate = document.getElementById('logbook_entry_date');
     const logbookTitle = document.getElementById('logbook_title');
     const logbookActivitySummary = document.getElementById('logbook_activity_summary');
     const logbookLearningOutcomes = document.getElementById('logbook_learning_outcomes');
     const logbookReflection = document.getElementById('logbook_reflection');
     const logbookPracticeMinutes = document.getElementById('logbook_practice_minutes');
-    const logbookSubmitButton = document.getElementById('logbook-submit-button');
-    const logbookDraftButton = document.getElementById('logbook-draft-button');
-    const logbookResetButton = document.getElementById('logbook-reset-button');
     const evidenceLinkList = document.getElementById('evidence-link-list');
     const addEvidenceLinkButton = document.getElementById('add-evidence-link');
     let evidenceLinkIndex = 1;
@@ -568,11 +495,11 @@ document.addEventListener('DOMContentLoaded', () => {
         row.dataset.evidenceLinkRow = '';
         row.className = 'grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end';
         row.innerHTML = `
-            <label class="grid gap-2">
+            <label class="grid min-w-0 gap-2">
                 <span class="text-sm font-black text-slate-700">Tautan Bukti</span>
                 <input name="evidence_links[${evidenceLinkIndex}][external_url]" type="url" class="rounded-xl border-slate-200 bg-white px-4 py-3 text-base" placeholder="https://drive.google.com/file/d/.../view">
             </label>
-            <label class="grid gap-2">
+            <label class="grid min-w-0 gap-2">
                 <span class="text-sm font-black text-slate-700">Judul Bukti</span>
                 <input name="evidence_links[${evidenceLinkIndex}][link_label]" class="rounded-xl border-slate-200 bg-white px-4 py-3 text-base" placeholder="Contoh: Foto kegiatan pelayanan resep">
             </label>
@@ -587,39 +514,83 @@ document.addEventListener('DOMContentLoaded', () => {
             event.target.closest('[data-evidence-link-row]')?.remove();
         }
     });
-
-    document.querySelectorAll('.logbook-edit-button').forEach((button) => {
-        button.addEventListener('click', () => {
-            logbookId.value = button.dataset.id || '';
-            logbookEntryDate.value = button.dataset.entryDate || '';
-            logbookTitle.value = button.dataset.title || '';
-            logbookActivitySummary.value = button.dataset.activitySummary || '';
-            logbookLearningOutcomes.value = button.dataset.learningOutcomes || '';
-            logbookReflection.value = button.dataset.reflection || '';
-            logbookPracticeMinutes.value = button.dataset.practiceMinutes || '';
-            document.getElementById('logbook-edit-review-text').textContent = button.dataset.reviewComments || '';
-            document.getElementById('logbook-edit-review').hidden = !button.dataset.reviewComments;
-            logbookSubmitButton.textContent = 'Perbarui dan Kirim ke Pembimbing Dalam';
-            logbookDraftButton.textContent = 'Simpan Perubahan Draf';
-            logbookForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-    });
-
-    logbookResetButton?.addEventListener('click', () => {
-        logbookForm.reset();
+    function updateFields() {
+        const absent = mode.value !== 'logbook' && attendanceType.value !== 'present';
+        attendanceFields.hidden = attendanceFields.disabled = mode.value === 'logbook';
+        logbookFields.hidden = logbookFields.disabled = mode.value === 'attendance' || absent;
+        attendanceCheckIn.disabled = attendanceCheckOut.disabled = absent;
+        document.getElementById('exemption').hidden = !absent;
+        document.getElementById('attendance-submit-button').textContent = logbookFields.disabled
+            ? 'Kirim presensi' : (attendanceFields.disabled ? 'Kirim logbook' : 'Kirim presensi & logbook');
+    }
+    function start(modeValue, date = '') {
+        form.reset();
+        attendanceRecordId.value = '';
         logbookId.value = '';
+        mode.value = modeValue;
+        attendanceDate.value = date;
         document.getElementById('logbook-edit-review').hidden = true;
-        evidenceLinkList?.querySelectorAll('[data-evidence-link-row]').forEach((row, index) => {
-            if (index > 0) {
-                row.remove();
+        evidenceLinkList.replaceChildren();
+        evidenceLinkIndex = 0;
+        addEvidenceLinkRow();
+        updateFields();
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    function editAttendance(button) {
+        attendanceRecordId.value = button.dataset.id || '';
+        attendanceDate.value = button.dataset.date || '';
+        attendanceType.value = button.dataset.type || 'present';
+        attendanceCheckIn.value = button.dataset.checkIn || '';
+        attendanceCheckOut.value = button.dataset.checkOut || '';
+        attendanceNotes.value = button.dataset.notes || '';
+        updateFields();
+    }
+    function editLogbook(button) {
+        logbookId.value = button.dataset.id || '';
+        attendanceDate.value = button.dataset.entryDate || '';
+        logbookTitle.value = button.dataset.title || '';
+        logbookActivitySummary.value = button.dataset.activitySummary || '';
+        logbookLearningOutcomes.value = button.dataset.learningOutcomes || '';
+        logbookReflection.value = button.dataset.reflection || '';
+        logbookPracticeMinutes.value = button.dataset.practiceMinutes || '';
+        document.getElementById('logbook-edit-review-text').textContent = button.dataset.reviewComments || '';
+        document.getElementById('logbook-edit-review').hidden = !button.dataset.reviewComments;
+    }
+    mode.addEventListener('change', updateFields);
+    attendanceType.addEventListener('change', updateFields);
+    document.getElementById('attendance-reset-button').addEventListener('click', () => start('both'));
+    document.querySelectorAll('[data-add]').forEach(button => button.addEventListener('click', () => start(button.dataset.add, button.dataset.date)));
+    document.querySelectorAll('.attendance-edit-button').forEach(button => button.addEventListener('click', () => {
+        start('attendance');
+        editAttendance(button);
+    }));
+    document.querySelectorAll('.logbook-edit-button').forEach(button => button.addEventListener('click', () => {
+        start('logbook');
+        editLogbook(button);
+    }));
+    document.querySelectorAll('[data-edit-day]').forEach(button => button.addEventListener('click', () => {
+        start('both');
+        const article = button.closest('article');
+        editAttendance(article.querySelector('.attendance-edit-button'));
+        editLogbook(article.querySelector('.logbook-edit-button'));
+    }));
+    const previous = @js(old('mode') ? session()->getOldInput() : []);
+    if (previous.mode) {
+        const links = Object.values(previous.evidence_links || {});
+        links.slice(1).forEach(addEvidenceLinkRow);
+        Object.entries(previous).forEach(([key, value]) => {
+            const input = form.elements.namedItem(key);
+            if (input && !['_token', 'submission_action'].includes(key)) input.value = value ?? '';
+        });
+        links.forEach((link, i) => {
+            const inputs = evidenceLinkList.children[i]?.querySelectorAll('input');
+            if (inputs) {
+                inputs[0].value = link.external_url || '';
+                inputs[1].value = link.link_label || '';
             }
         });
-        if (evidenceLinkList && evidenceLinkList.children.length === 0) {
-            addEvidenceLinkRow();
-        }
-        logbookSubmitButton.textContent = 'Kirim ke Pembimbing Dalam';
-        logbookDraftButton.textContent = 'Simpan sebagai Draf';
-    });
+    }
+    updateFields();
 });
 </script>
 @endsection

@@ -24,6 +24,7 @@ use App\Services\PkpaRotationOperationRuleService;
 use App\Services\PkpaRotationProgressService;
 use App\Services\PkpaRotationPublicationSyncService;
 use App\Services\PkpaRotationRunService;
+use App\Support\PkpaDailyActivity;
 use Database\Seeders\PkpaMasterSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -295,7 +296,7 @@ class Tahap06PkpaRotationOperationTest extends TestCase
         $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
             ->get("/mahasiswa/rotasi-pkpa/{$run->id}")
             ->assertOk()
-            ->assertSee('Detail Rotasi PKPA');
+            ->assertSee('Presensi & Logbook')->assertSee('Catatan harian');
 
         $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
             ->post("/mahasiswa/rotasi-pkpa/{$run->id}/logbook", [
@@ -406,11 +407,11 @@ class Tahap06PkpaRotationOperationTest extends TestCase
         $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
             ->get(route('internal-supervisor.pkpa-operations.show', $run))
             ->assertOk()
-            ->assertSee('Siap Divalidasi')
-            ->assertSee('Semua Logbook')
+            ->assertSee('Perlu Validasi')
+            ->assertSee('Riwayat')
             ->assertSee('Presensi')
-            ->assertSee('Cari Logbook')
-            ->assertSee('Lihat &amp; Validasi', false)
+            ->assertSee('Mahasiswa, tempat atau kegiatan')
+            ->assertSee('Detail logbook &amp; bukti', false)
             ->assertSee('Konseling pasien')
             ->assertSee('Pelayanan resep');
 
@@ -441,6 +442,114 @@ class Tahap06PkpaRotationOperationTest extends TestCase
             ->assertDontSee('value="approved"', false);
     }
 
+    private function dailyData(): array
+    {
+        return [
+            'mode' => 'both', 'submission_action' => 'submit', 'attendance_date' => '2026-07-16',
+            'attendance_type' => 'present', 'check_in_time' => '08:00', 'check_out_time' => '16:00',
+            'title' => 'Pelayanan harian', 'activity_summary' => 'Menyiapkan resep.',
+            'learning_outcomes' => 'Komunikasi pasien.', 'reflection' => 'Menjaga ketelitian.',
+        ];
+    }
+
+    public function test_daily_submission_and_approval_are_atomic_and_exempt_absences_do_not_need_logbooks(): void
+    {
+        config()->set('my_pkpa.preceptor_document_validation_enabled', false);
+        $run = $this->activatedRun();
+        $url = route('student.pkpa-operations.daily.store', $run);
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa']);
+        $this->post($url, ['title' => ''] + $this->dailyData())->assertSessionHasErrors('title');
+        $this->assertSame(0, $run->attendanceRecords()->count());
+        $this->post($url, $this->dailyData())->assertSessionHasNoErrors();
+        $this->post($url, [
+            'mode' => 'both', 'submission_action' => 'submit', 'attendance_date' => '2026-07-17',
+            'attendance_type' => 'sick', 'student_notes' => 'Sakit',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(1, $run->logbookEntries()->count());
+        $this->get(route('student.pkpa-operations.show', $run))->assertOk()->assertSee($url)
+            ->assertSee('Logbook tidak wajib')->assertSee('Pelayanan harian');
+        $days = PkpaDailyActivity::forRun($run->fresh());
+        $this->assertCount(2, $days);
+        $ids = $days->map->selection()->all();
+        $approve = route('internal-supervisor.pkpa-operations.approve-days');
+        $this->actingAs($this->otherSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->post($approve, compact('ids'))->assertForbidden();
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam']);
+        $this->get(route('internal-supervisor.pkpa-operations.index', ['tab' => 'validation']))
+            ->assertOk()->assertSee($ids[0])->assertSee($ids[1])->assertSee('Tidak wajib')
+            ->assertSee('Setujui presensi &amp; logbook', false)->assertSee('2 catatan harian');
+        $this->post($approve, ['ids' => [$ids[1], $ids[0].'9']])->assertSessionHasErrors('ids');
+        $this->assertSame(2, $run->attendanceRecords()->where('submission_status', 'submitted')->count());
+        $this->assertSame('submitted', $run->logbookEntries()->first()->status);
+        $this->post($approve, compact('ids'))->assertSessionHasNoErrors();
+        $this->assertCount(2, PkpaDailyActivity::forRun($run->fresh())->filter->complete());
+        $this->post($approve, compact('ids'))->assertSessionHasErrors('ids');
+        $this->get(route('internal-supervisor.pkpa-operations.index', ['tab' => 'overview']))
+            ->assertOk()->assertSee('2 hari selesai');
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->get(route('management.recaps.daily'))->assertOk()->assertSee('Pelayanan harian')->assertSee('Tidak wajib');
+        $this->get(route('management.recaps.preview', ['type' => 'daily']))->assertOk()->assertSee('08:00');
+        foreach (['excel', 'pdf'] as $format) {
+            $this->get(route('management.recaps.download', ['type' => 'daily', 'format' => $format]))->assertOk();
+        }
+        $summary = app(\App\Services\PkpaReportService::class)->rows('operations', request())->first();
+        $this->assertSame(2, $summary['Presensi Disetujui']);
+        $this->assertSame(1, $summary['Logbook Selesai']);
+    }
+
+    public function test_only_approved_weekday_absences_reduce_daily_logbook_targets(): void
+    {
+        $run = $this->activatedRun();
+        $progress = app(PkpaRotationProgressService::class);
+        $progress->ruleFor($run)->update(['logbook_frequency' => 'daily']);
+        $target = $progress->snapshot($run)->logbook_expected_count;
+        $service = app(PkpaAttendanceService::class);
+        foreach (['2026-07-15' => 'sick', '2026-07-16' => 'permit', '2026-07-17' => 'institution_closed'] as $date => $type) {
+            $record = $service->save($run, ['attendance_date' => $date, 'attendance_type' => $type], $this->student);
+            $service->submit($record, $this->student);
+            $this->assertSame($target, $progress->snapshot($run)->logbook_expected_count);
+            $service->review($record->fresh(), 'approved', null, $this->internalSupervisor);
+            $this->assertSame(--$target, $progress->snapshot($run)->logbook_expected_count);
+        }
+    }
+
+    public function test_daily_revision_keeps_the_approved_attendance_and_protects_existing_drafts(): void
+    {
+        config()->set('my_pkpa.preceptor_document_validation_enabled', false);
+        $run = $this->activatedRun();
+        $url = route('student.pkpa-operations.daily.store', $run);
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa']);
+        $this->post($url, [
+            'submission_action' => 'draft', 'problems_encountered' => 'Stok kosong', 'follow_up_plan' => 'Cek ulang',
+        ] + $this->dailyData())->assertSessionHasNoErrors();
+        $this->assertCount(0, PkpaDailyActivity::forRun($run->fresh()));
+        $this->post($url, ['title' => 'Jangan timpa'] + $this->dailyData())->assertSessionHasErrors('attendance_date');
+        $record = $run->attendanceRecords()->firstOrFail();
+        $entry = $run->logbookEntries()->firstOrFail();
+        $this->assertSame('Pelayanan harian', $entry->title);
+        $this->post($url, ['id' => $entry->id, 'attendance_record_id' => $record->id] + $this->dailyData())->assertSessionHasNoErrors();
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam']);
+        $this->post(route('internal-supervisor.pkpa-attendance.review', $record), ['action' => 'approved'])->assertSessionHasNoErrors();
+        $version = $record->fresh()->row_version;
+        $this->post(route('internal-supervisor.pkpa-logbooks.monitoring', $entry), [
+            'action' => 'revision_requested', 'comments' => 'Perjelas kegiatan.',
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa']);
+        $this->post($url, ['id' => $entry->id, 'mode' => 'logbook', 'title' => 'Revisi kegiatan'] + $this->dailyData())
+            ->assertSessionHasNoErrors();
+        $day = PkpaDailyActivity::forRun($run->fresh())->sole();
+        $this->assertFalse($day->attendanceReady());
+        $this->assertTrue($day->logbookReady());
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->post(route('internal-supervisor.pkpa-operations.approve-days'), ['ids' => [$day->selection()]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($version, $record->fresh()->row_version);
+        $this->assertSame('internal_approved', $entry->fresh()->status);
+        $this->assertSame('Stok kosong', $entry->fresh()->problems_encountered);
+        $this->assertSame('Cek ulang', $entry->fresh()->follow_up_plan);
+        $this->assertSame(2, $entry->reviews()->count());
+    }
+
     public function test_direct_internal_validation_supports_bulk_approval_and_rejects_duplicate_or_unauthorized_batches(): void
     {
         config()->set('my_pkpa.preceptor_document_validation_enabled', false);
@@ -462,7 +571,7 @@ class Tahap06PkpaRotationOperationTest extends TestCase
             ->assertOk()->assertSee('Pilih mahasiswa ini')
             ->assertSee('data-bulk-group-select="'.$run->id.'"', false)
             ->assertSee('data-bulk-group="'.$run->id.'"', false)
-            ->assertSee('2 logbook di halaman ini');
+            ->assertSee('2 hari di halaman ini');
         $this->actingAs($this->otherSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
             ->post($url, ['ids' => $ids])->assertSessionHasErrors('authorization');
         $this->assertSame(2, $run->logbookEntries()->where('status', 'submitted')->count());
@@ -499,9 +608,9 @@ class Tahap06PkpaRotationOperationTest extends TestCase
             ->post($bulk, ['ids' => $ids])->assertSessionHasErrors('authorization');
         $this->assertSame(2, $run->attendanceRecords()->where('submission_status', 'submitted')->count());
         $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
-            ->get($queue)->assertOk()->assertSee('Pilih presensi mahasiswa ini')->assertSee('Setujui Presensi Terpilih');
+            ->get($queue)->assertOk()->assertSee('Pilih mahasiswa ini')->assertSee('Validasi Terpilih');
         $this->get(route('internal-supervisor.pkpa-operations.show', ['run' => $run, 'view' => 'attendance']))
-            ->assertOk()->assertSee('Perlu Diperiksa');
+            ->assertOk()->assertSee('Perlu diperiksa');
         $this->post($bulk, ['ids' => [$ids[0], 99999999]])->assertSessionHasErrors('ids');
         $this->post($bulk, ['ids' => [$ids[0], $ids[0]]])->assertSessionHasErrors('ids.0');
         $this->assertSame(2, $run->attendanceRecords()->where('submission_status', 'submitted')->count());
@@ -516,8 +625,8 @@ class Tahap06PkpaRotationOperationTest extends TestCase
         $version = $records->first()->fresh()->row_version;
         $this->post($bulk, ['ids' => $ids])->assertSessionHasErrors('attendance');
         $this->assertSame($version, $records->first()->fresh()->row_version);
-        $this->get($queue)->assertDontSee('Pilih presensi mahasiswa ini');
-        $this->get($queue.'&attendance_status=completed')->assertSee('Disetujui')->assertDontSee('Periksa & Beri Keputusan');
+        $this->get($queue)->assertDontSee('Pilih mahasiswa ini');
+        $this->get($queue.'&attendance_status=completed')->assertSee('Disetujui')->assertDontSee('Periksa & beri keputusan');
         $correction = $service->requestCorrection($records->first()->fresh(), ['attendance_date' => '2026-07-16', 'attendance_type' => 'present', 'check_in_time' => '09:00', 'check_out_time' => '16:00'], 'Koreksi jam masuk.', $this->student);
         $this->post(route('internal-supervisor.pkpa-attendance.corrections.review', $correction), ['action' => 'approved'])->assertSessionHasNoErrors();
         $this->assertSame('09:00', substr($records->first()->fresh()->check_in_time, 0, 5));

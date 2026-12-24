@@ -57,6 +57,11 @@ class RecapController extends Controller
         return $this->table('Pelaksanaan, Presensi, dan Logbook', 'operations', $request, $service);
     }
 
+    public function daily(Request $request, PkpaReportService $service): View
+    {
+        return $this->table($service->definitions()['daily']['title'], 'daily', $request, $service);
+    }
+
     public function portfolios(Request $request, PkpaReportService $service): View
     {
         return $this->table('Status Portofolio PKPA', 'portfolios', $request, $service);
@@ -124,6 +129,7 @@ class RecapController extends Controller
     private function types(): array
     {
         return [
+            'daily' => 'Presensi dan Logbook Harian',
             'students' => 'Daftar Mahasiswa PKPA',
             'sites' => 'Daftar Wahana dan Tempat PKPA',
             'placements' => 'Penempatan Mahasiswa dan Wahana',

@@ -79,17 +79,31 @@
 
                 <aside class="border-t border-slate-100 bg-slate-50 p-5 xl:border-l xl:border-t-0 sm:p-6">
                     <div class="xl:sticky xl:top-28">
-                        @if($canValidate)
+                        <div class="mb-4 border-b border-slate-200 pb-4 text-sm">
+                        <strong>Presensi: {{ $day->attendanceLabel() }}</strong>
+                        @if($day->attendance)
+                            <p>{{ \App\Support\PkpaDailyActivity::TYPES[$day->attendance->attendance_type] ?? '' }} {{ $day->attendance->check_in_time }} {{ $day->attendance->check_out_time }}</p>
+                            <p>{{ $day->attendance->student_notes }}</p>
+                        @endif
+                        @if($canValidate && $day->attendanceReady())
+                            <form method="POST" action="{{ route('internal-supervisor.pkpa-operations.approve-days') }}">
+                                @csrf
+                                <input type="hidden" name="ids[]" value="{{ $day->selection() }}">
+                                <button class="mt-3 rounded-lg bg-cyan-700 px-4 py-3 font-bold text-white">Setujui presensi &amp; logbook</button>
+                            </form>
+                        @endif
+                    </div>
+                    @if($canValidate)
                             <p class="text-xs font-black uppercase tracking-widest text-cyan-700">Keputusan Pembimbing Dalam</p>
-                            <h3 class="mt-2 text-xl font-black text-slate-950">Validasi logbook ini</h3>
-                            <p class="mt-2 text-sm leading-6 text-slate-600">Pilih Validasi Final jika isi sudah benar. Catatan wajib untuk revisi atau penolakan.</p>
+                            <h3 class="mt-2 text-xl font-black text-slate-950">Keputusan logbook</h3>
+                            <p class="mt-2 text-sm leading-6 text-slate-600">Catatan wajib untuk revisi atau penolakan.</p>
                             <form method="POST" action="{{ route('internal-supervisor.pkpa-logbooks.monitoring', $selectedLogbook) }}" class="mt-5 space-y-3">
                                 @csrf
                                 <label class="grid gap-2">
                                     <span class="text-sm font-bold text-slate-700">Catatan</span>
                                     <textarea name="comments" rows="5" class="w-full rounded-xl border-slate-200 text-sm" placeholder="Tulis catatan yang spesifik bila perlu"></textarea>
                                 </label>
-                                <button name="action" value="approved" class="flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white">Validasi Final</button>
+                                <button name="action" value="approved" class="flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white">Setujui logbook saja</button>
                                 <div class="grid grid-cols-2 gap-2">
                                     <button name="action" value="revision_requested" class="min-h-11 rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-bold text-amber-700">Minta Revisi</button>
                                     <button name="action" value="rejected" class="min-h-11 rounded-xl border border-rose-300 bg-white px-3 py-2 text-sm font-bold text-rose-700">Tolak</button>
@@ -119,84 +133,6 @@
                         @endif
                     </div>
                 </aside>
-            </div>
-        </section>
-    @else
-        <section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-sky-100 sm:p-6">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                    <p class="text-xs font-black uppercase tracking-widest text-cyan-700">{{ $run->practiceDomain?->name }}</p>
-                    <h2 class="mt-1 text-2xl font-black text-slate-950">{{ $run->studentDisplayName() }}</h2>
-                    <p class="mt-1 text-sm text-slate-500">{{ $run->studentDisplaySecondary() }} · {{ $run->practiceSite?->name }}</p>
-                </div>
-                @if($readyCount > 0)
-                    <a href="{{ route('internal-supervisor.pkpa-operations.show', ['run' => $run, 'view' => 'ready']) }}" class="inline-flex min-h-11 items-center justify-center rounded-xl bg-cyan-700 px-5 py-2 text-sm font-bold text-white">Validasi {{ $readyCount }} Logbook</a>
-                @endif
-            </div>
-            <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <div class="border-l-4 border-slate-300 bg-slate-50 px-4 py-3"><p class="text-xs font-black uppercase text-slate-500">Presensi</p><p class="mt-1 text-2xl font-black">{{ $attendanceCount }}</p></div>
-                <div class="border-l-4 border-amber-300 bg-amber-50 px-4 py-3"><p class="text-xs font-black uppercase text-amber-700">{{ config('my_pkpa.preceptor_document_validation_enabled') ? 'Menunggu Preseptor' : 'Presensi Perlu Diperiksa' }}</p><p class="mt-1 text-2xl font-black">{{ config('my_pkpa.preceptor_document_validation_enabled') ? $waitingFieldCount : $readyAttendanceCount }}</p></div>
-                <div class="border-l-4 border-cyan-400 bg-cyan-50 px-4 py-3"><p class="text-xs font-black uppercase text-cyan-700">Siap Divalidasi</p><p class="mt-1 text-2xl font-black">{{ $readyCount }}</p></div>
-                <div class="border-l-4 border-emerald-300 bg-emerald-50 px-4 py-3"><p class="text-xs font-black uppercase text-emerald-700">Selesai</p><p class="mt-1 text-2xl font-black">{{ $completedCount }}</p></div>
-            </div>
-        </section>
-
-        <section class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-sky-100">
-            <nav class="flex overflow-x-auto border-b border-slate-200 px-3 sm:px-5" aria-label="Jenis data mahasiswa">
-                @foreach([
-                    'ready' => ['Siap Divalidasi', $readyCount],
-                    'logbooks' => ['Semua Logbook', $logbookCount],
-                    'attendance' => ['Presensi', $attendanceCount],
-                ] as $key => [$label, $count])
-                    <a href="{{ route('internal-supervisor.pkpa-operations.show', ['run' => $run, 'view' => $key]) }}" class="inline-flex min-h-12 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-bold {{ $view === $key ? 'border-cyan-700 text-cyan-800' : 'border-transparent text-slate-500 hover:text-slate-800' }}" @if($view === $key) aria-current="page" @endif>
-                        {{ $label }} <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{{ $count }}</span>
-                    </a>
-                @endforeach
-            </nav>
-
-            <form method="GET" class="grid gap-3 border-b border-slate-100 bg-slate-50 px-4 py-4 sm:grid-cols-2 xl:grid-cols-5 sm:px-5">
-                <input type="hidden" name="view" value="{{ $view }}">
-                @if($view !== 'attendance')
-                    <label class="grid gap-1"><span class="text-xs font-bold uppercase text-slate-500">Cari Logbook</span><input name="q" value="{{ $search }}" placeholder="Judul atau kegiatan" class="rounded-xl border-slate-200 text-sm"></label>
-                @endif
-                <label class="grid min-w-0 gap-2"><span class="text-xs font-bold text-slate-500">Dari tanggal</span><input type="date" name="date_from" value="{{ $dateFrom }}" class="h-11 w-full min-w-0 border border-slate-300 bg-white px-3 text-sm"></label>
-                <label class="grid min-w-0 gap-2"><span class="text-xs font-bold text-slate-500">Sampai tanggal</span><input type="date" name="date_to" value="{{ $dateTo }}" class="h-11 w-full min-w-0 border border-slate-300 bg-white px-3 text-sm"></label>
-                @if($view === 'logbooks')
-                    <label class="grid gap-1"><span class="text-xs font-bold uppercase text-slate-500">Status</span><select name="status" class="rounded-xl border-slate-200 text-sm"><option value="all" @selected($status === 'all')>Semua</option><option value="waiting" @selected($status === 'waiting')>Menunggu Preseptor</option><option value="ready" @selected($status === 'ready')>Siap Divalidasi</option><option value="completed" @selected($status === 'completed')>Tervalidasi Final</option><option value="revision" @selected($status === 'revision')>Revisi atau Ditolak</option></select></label>
-                @endif
-                @if($view === 'attendance')
-                    <label class="grid gap-2 text-sm font-semibold">Status presensi<select name="status" class="h-11 w-full border border-slate-300 bg-white px-3 text-sm"><option value="ready" @selected($status === 'ready')>Perlu Diperiksa</option><option value="completed" @selected($status === 'completed')>Disetujui</option><option value="revision" @selected($status === 'revision')>Revisi / Ditolak</option><option value="all" @selected($status === 'all')>Semua Presensi</option></select></label>
-                @endif
-                <div class="flex items-end gap-2"><button class="min-h-11 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white">Terapkan</button><a href="{{ route('internal-supervisor.pkpa-operations.show', ['run' => $run, 'view' => $view]) }}" class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600">Reset</a></div>
-            </form>
-
-            <div class="p-4 sm:p-5">
-                @if($view === 'ready')
-                    <x-pkpa.bulk-validation :action="route('internal-supervisor.pkpa-logbooks.bulk-approve')" />
-                @endif
-                @if($view === 'attendance')
-                    @if($errors->any())<p class="mb-3 text-sm text-rose-800">{{ $errors->first() }}</p>@endif
-                    <x-pkpa.bulk-validation :action="route('internal-supervisor.pkpa-attendance.bulk-approve')" label="Setujui Presensi Terpilih" />
-                    @include('shared.pkpa-internal-attendance-workspace-list')
-                @else
-                    <div class="divide-y divide-slate-100">
-                        @forelse($logbooks as $entry)
-                            <article class="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-                                @if($view === 'ready')
-                                    <label class="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="ids[]" value="{{ $entry->id }}" form="bulk-validation" aria-label="Pilih {{ $entry->title }}"> Pilih</label>
-                                @endif
-                                <div class="min-w-0">
-                                    <div class="flex flex-wrap items-center gap-2"><p class="font-bold text-slate-950">{{ $entry->entry_date?->translatedFormat('d M Y') }} · {{ $entry->title }}</p><span class="rounded-full px-2.5 py-1 text-xs font-bold {{ $statusClass[$entry->status] ?? 'bg-slate-100 text-slate-600' }}">{{ $statusLabel[$entry->status] ?? str($entry->status)->replace('_', ' ')->headline() }}</span></div>
-                                    <p class="mt-1 truncate text-sm text-slate-500">{{ str($entry->activity_summary)->limit(110) }}</p>
-                                </div>
-                                <a href="{{ route('internal-supervisor.pkpa-operations.show', ['run' => $run, 'view' => $view, 'logbook' => $entry->id]) }}" class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg {{ in_array($entry->status, \App\Models\PkpaLogbookEntry::internalReviewStatuses(), true) ? 'bg-cyan-700 text-white' : 'border border-cyan-200 text-cyan-800' }} px-4 py-2 text-sm font-bold">{{ in_array($entry->status, \App\Models\PkpaLogbookEntry::internalReviewStatuses(), true) ? 'Lihat & Validasi' : 'Lihat Detail' }}</a>
-                            </article>
-                        @empty
-                            <div class="py-12 text-center"><p class="font-bold text-slate-700">{{ $view === 'ready' ? 'Tidak ada logbook yang menunggu validasi.' : 'Tidak ada logbook pada filter ini.' }}</p><p class="mt-1 text-sm text-slate-500">{{ $view === 'ready' ? 'Logbook yang dikirim mahasiswa akan masuk ke antrean ini.' : 'Ubah atau reset filter untuk melihat data lainnya.' }}</p></div>
-                        @endforelse
-                    </div>
-                    @if($logbooks->hasPages())<div class="border-t border-slate-100 pt-4">{{ $logbooks->links() }}</div>@endif
-                @endif
             </div>
         </section>
     @endif

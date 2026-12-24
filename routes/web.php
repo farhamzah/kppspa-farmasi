@@ -467,6 +467,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('recaps/placements', [RecapController::class, 'placements'])->name('recaps.placements');
             Route::get('recaps/supervisors', [RecapController::class, 'supervisors'])->name('recaps.supervisors');
             Route::get('recaps/operations', [RecapController::class, 'operations'])->name('recaps.operations');
+            Route::get('recaps/daily', [RecapController::class, 'daily'])->name('recaps.daily');
             Route::get('recaps/portfolios', [RecapController::class, 'portfolios'])->name('recaps.portfolios');
             Route::get('recaps/assessments', [RecapController::class, 'assessments'])->name('recaps.assessments');
             Route::get('exports/{type}', ExportController::class)->name('exports.download');
@@ -518,6 +519,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('laporan-rotasi/{report}/submit', [StudentPkpaAcademicRotationController::class, 'submitReport'])->name('pkpa-rotation-reports.submit');
             Route::get('laporan-rotasi/versions/{version}/download', [StudentPkpaAcademicRotationController::class, 'downloadReport'])->name('pkpa-rotation-reports.versions.download');
             Route::post('bimbingan-rotasi/{session}/acknowledge', [StudentPkpaAcademicRotationController::class, 'acknowledgeGuidance'])->name('pkpa-guidance.acknowledge');
+            Route::post('rotasi-pkpa/{run}/harian', [StudentPkpaRotationOperationController::class, 'saveDay'])->name('pkpa-operations.daily.store');
             Route::post('rotasi-pkpa/{run}/presensi', [StudentPkpaRotationOperationController::class, 'saveAttendance'])->name('pkpa-operations.attendance.store');
             Route::post('presensi-pkpa/{record}/submit', [StudentPkpaRotationOperationController::class, 'submitAttendance'])->name('pkpa-attendance.submit');
             Route::delete('presensi-pkpa/{record}', [StudentPkpaRotationOperationController::class, 'deleteAttendance'])->name('pkpa-attendance.destroy');
@@ -617,6 +619,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('laporan-rotasi/{report}/review', [InternalPkpaAcademicRotationController::class, 'reviewReport'])->name('pkpa-rotation-reports.review');
             Route::post('akademik-pkpa/{run}/guidance', [InternalPkpaAcademicRotationController::class, 'guidance'])->name('pkpa-guidance.store');
             Route::get('monitoring-pkpa/{run}', [InternalPkpaRotationOperationController::class, 'show'])->name('pkpa-operations.show');
+            Route::post('harian-validasi-massal', [InternalPkpaRotationOperationController::class, 'approveDays'])->name('pkpa-operations.approve-days');
             Route::post('logbook-validasi-massal', [InternalPkpaRotationOperationController::class, 'bulkApprove'])->name('pkpa-logbooks.bulk-approve');
             Route::post('presensi-validasi-massal', [InternalPkpaRotationOperationController::class, 'bulkApproveAttendance'])->name('pkpa-attendance.bulk-approve');
             Route::post('presensi-operasional/{record}/review', [InternalPkpaRotationOperationController::class, 'reviewAttendance'])->name('pkpa-attendance.review');

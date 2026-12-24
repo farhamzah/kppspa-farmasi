@@ -10,7 +10,9 @@ use App\Models\PkpaLogbookEntry;
 use App\Models\PkpaRotationRun;
 use App\Services\PkpaAttendanceService;
 use App\Services\PkpaLogbookService;
+use App\Support\PkpaDailyActivity;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,150 +24,122 @@ class PkpaRotationOperationController extends Controller
 
     public function index(Request $request): View
     {
-        $coreUserId = $request->user()->core_user_id;
-        $tab = in_array($request->query('tab'), ['overview', 'validation', 'history', 'attendance'], true)
-            ? $request->query('tab')
-            : (config('my_pkpa.preceptor_document_validation_enabled') ? 'overview' : 'validation');
-        $runs = PkpaRotationRun::forSupervisor('internal', $coreUserId)
-            ->whereNull('cancelled_at')
-            ->with(['practiceDomain', 'practiceSite', 'enrollment', 'logbookEntries'])
-            ->latest()
-            ->get();
-        $logbookQuery = PkpaLogbookEntry::query()
-            ->whereHas('rotationRun', fn ($query) => $query
-                ->forSupervisor('internal', $coreUserId)
-                ->whereNull('cancelled_at'));
-        $filteredRuns = $runs;
-        if ($request->filled('q')) {
-            $search = mb_strtolower(trim($request->string('q')->toString()));
-            $filteredRuns = $filteredRuns->filter(fn ($run) => str_contains(mb_strtolower($run->studentDisplayName().' '.$run->studentDisplaySecondary().' '.$run->practiceSite?->name), $search));
-        }
-        if ($request->filled('domain')) {
-            $filteredRuns = $filteredRuns->where('practice_domain_id', $request->integer('domain'));
-        }
-        $request->validate(['date_from' => ['nullable', 'date'], 'date_to' => array_merge(['nullable', 'date'], $request->filled('date_from') ? ['after_or_equal:date_from'] : [])]);
-        $filteredQuery = (clone $logbookQuery)->whereIn('pkpa_rotation_run_id', $filteredRuns->pluck('id'))
-            ->when($request->filled('date_from'), fn ($q) => $q->whereDate('entry_date', '>=', $request->input('date_from')))
-            ->when($request->filled('date_to'), fn ($q) => $q->whereDate('entry_date', '<=', $request->input('date_to')));
-        $attendanceStatus = in_array($request->query('attendance_status'), ['ready', 'all', 'completed', 'revision'], true) ? $request->query('attendance_status') : 'ready';
-        $attendanceQuery = PkpaAttendanceRecord::whereIn('pkpa_rotation_run_id', $runs->pluck('id'));
-
-        return view('internal-supervisor.pkpa-operations.index', [
-            'runs' => $runs,
-            'tab' => $tab,
-            'attendanceStatus' => $attendanceStatus,
-            'readyAttendanceCount' => (clone $attendanceQuery)->where('submission_status', 'submitted')->count(),
-            'approvedAttendanceCount' => (clone $attendanceQuery)->where('submission_status', 'approved')->count(),
-            'attendances' => $tab === 'attendance' ? (clone $attendanceQuery)
-                ->whereIn('pkpa_rotation_run_id', $filteredRuns->pluck('id'))
-                ->where('submission_status', '!=', 'draft')
-                ->when($attendanceStatus === 'ready', fn ($q) => $q->where('submission_status', 'submitted'))
-                ->when($attendanceStatus === 'completed', fn ($q) => $q->where('submission_status', 'approved'))
-                ->when($attendanceStatus === 'revision', fn ($q) => $q->whereIn('submission_status', ['revision_requested', 'rejected']))
-                ->when($request->filled('date_from'), fn ($q) => $q->whereDate('attendance_date', '>=', $request->input('date_from')))
-                ->when($request->filled('date_to'), fn ($q) => $q->whereDate('attendance_date', '<=', $request->input('date_to')))
-                ->with(['rotationRun.practiceDomain', 'rotationRun.practiceSite', 'rotationRun.enrollment', 'correctionRequests'])
-                ->latest('attendance_date')->paginate(20, ['*'], 'attendance_page')->withQueryString() : null,
-            'readyLogbookCount' => (clone $logbookQuery)->whereIn('status', PkpaLogbookEntry::internalReviewStatuses())->count(),
-            'completedLogbookCount' => (clone $logbookQuery)->where('status', 'internal_approved')->count(),
-            'historyLogbookCount' => (clone $logbookQuery)->where('status', '!=', 'draft')->count(),
-            'logbookEntries' => $tab === 'overview'
-                ? null
-                : (clone $filteredQuery)
-                    ->when(
-                        $tab === 'validation',
-                        fn ($query) => $query->whereIn('status', PkpaLogbookEntry::internalReviewStatuses()),
-                        fn ($query) => $query->where('status', '!=', 'draft')
-                    )
-                    ->with(['rotationRun.practiceDomain', 'rotationRun.practiceSite', 'rotationRun.enrollment'])
-                    ->latest('entry_date')
-                    ->paginate(20, ['*'], 'logbook_page')
-                    ->withQueryString(),
-        ]);
+        return $this->workspace($request);
     }
 
     public function show(Request $request, PkpaRotationRun $run): View
     {
-        abort_unless(PkpaRotationRun::query()
-            ->whereKey($run->id)
-            ->forSupervisor('internal', $request->user()->core_user_id)
-            ->exists(), 403);
+        if (! $request->integer('logbook')) {
+            return $this->workspace($request, $run);
+        }
 
-        $run->load(['practiceDomain', 'practiceSite', 'enrollment', 'progressSnapshots' => fn ($query) => $query->latest('snapshot_date')->limit(1)]);
-        $selectedLogbook = $request->integer('logbook')
-            ? $run->logbookEntries()->with(['attachments', 'reviews'])->whereKey($request->integer('logbook'))->where('status', '!=', 'draft')->firstOrFail()
-            : null;
-        $nextReadyLogbook = $selectedLogbook
-            ? $run->logbookEntries()
-                ->whereKeyNot($selectedLogbook->id)
-                ->whereIn('status', PkpaLogbookEntry::internalReviewStatuses())
-                ->oldest('entry_date')
-                ->first()
-            : null;
-        $attendanceCount = $run->attendanceRecords()->where('submission_status', '!=', 'draft')->count();
-        $logbookCount = $run->logbookEntries()->where('status', '!=', 'draft')->count();
-        $waitingFieldCount = config('my_pkpa.preceptor_document_validation_enabled') ? $run->logbookEntries()->where('status', 'submitted')->count() : 0;
-        $readyCount = $run->logbookEntries()->whereIn('status', PkpaLogbookEntry::internalReviewStatuses())->count();
-        $completedCount = $run->logbookEntries()->where('status', 'internal_approved')->count();
-        $view = in_array($request->query('view'), ['ready', 'logbooks', 'attendance'], true)
-            ? $request->query('view')
-            : ($readyCount > 0 ? 'ready' : 'logbooks');
-        $status = in_array($request->query('status'), ['all', 'waiting', 'ready', 'completed', 'revision'], true)
-            ? $request->query('status')
-            : ($view === 'attendance' ? 'ready' : 'all');
-        $search = trim((string) $request->query('q'));
-        $request->validate(['date_from' => ['nullable', 'date'], 'date_to' => array_merge(['nullable', 'date'], $request->filled('date_from') ? ['after_or_equal:date_from'] : [])]);
-        $dateFrom = $request->date('date_from')?->toDateString();
-        $dateTo = $request->date('date_to')?->toDateString();
+        abort_unless(PkpaRotationRun::forSupervisor('internal', $request->user()->core_user_id)
+            ->whereKey($run->id)->whereNull('cancelled_at')->exists(), 403);
+        $run->load(['practiceDomain', 'practiceSite', 'enrollment']);
+        $selectedLogbook = $run->logbookEntries()->with(['attachments', 'reviews'])
+            ->where('status', '!=', 'draft')->findOrFail($request->integer('logbook'));
+        $nextReadyLogbook = $run->logbookEntries()->whereKeyNot($selectedLogbook->id)
+            ->whereIn('status', PkpaLogbookEntry::internalReviewStatuses())->oldest('entry_date')->first();
+        $date = $selectedLogbook->entry_date->toDateString();
+        $record = $run->attendanceRecords()->whereDate('attendance_date', $date)
+            ->where('submission_status', '!=', 'draft')->first();
+        $day = new PkpaDailyActivity($run, $date, $record, $selectedLogbook);
 
-        $logbooks = $run->logbookEntries()
-            ->where('status', '!=', 'draft')
-            ->when($view === 'ready', fn ($query) => $query->whereIn('status', PkpaLogbookEntry::internalReviewStatuses()))
-            ->when($view === 'logbooks' && $status === 'waiting', fn ($query) => $query->where('status', 'submitted'))
-            ->when($view === 'logbooks' && $status === 'ready', fn ($query) => $query->whereIn('status', PkpaLogbookEntry::internalReviewStatuses()))
-            ->when($view === 'logbooks' && $status === 'completed', fn ($query) => $query->where('status', 'internal_approved'))
-            ->when($view === 'logbooks' && $status === 'revision', fn ($query) => $query->whereIn('status', ['revision_requested', 'rejected']))
-            ->when($search !== '', fn ($query) => $query->where(function ($nested) use ($search) {
-                $nested->where('title', 'like', "%{$search}%")
-                    ->orWhere('activity_summary', 'like', "%{$search}%")
-                    ->orWhere('learning_outcomes', 'like', "%{$search}%");
-            }))
-            ->when($dateFrom, fn ($query) => $query->whereDate('entry_date', '>=', $dateFrom))
-            ->when($dateTo, fn ($query) => $query->whereDate('entry_date', '<=', $dateTo))
-            ->latest('entry_date')
-            ->paginate(12, ['*'], 'logbook_page')
-            ->withQueryString();
+        return view('internal-supervisor.pkpa-operations.show', compact('run', 'selectedLogbook', 'nextReadyLogbook', 'day'));
+    }
 
-        $attendances = $run->attendanceRecords()
-            ->where('submission_status', '!=', 'draft')
-            ->when($view === 'attendance' && $status === 'ready', fn ($q) => $q->where('submission_status', 'submitted'))
-            ->when($view === 'attendance' && $status === 'completed', fn ($q) => $q->where('submission_status', 'approved'))
-            ->when($view === 'attendance' && $status === 'revision', fn ($q) => $q->whereIn('submission_status', ['revision_requested', 'rejected']))
-            ->with(['rotationRun.practiceDomain', 'rotationRun.practiceSite', 'rotationRun.enrollment', 'correctionRequests'])
-            ->when($dateFrom, fn ($query) => $query->whereDate('attendance_date', '>=', $dateFrom))
-            ->when($dateTo, fn ($query) => $query->whereDate('attendance_date', '<=', $dateTo))
-            ->latest('attendance_date')
-            ->paginate(12, ['*'], 'attendance_page')
-            ->withQueryString();
-
-        return view('internal-supervisor.pkpa-operations.show', [
-            'run' => $run,
-            'selectedLogbook' => $selectedLogbook,
-            'nextReadyLogbook' => $nextReadyLogbook,
-            'attendances' => $attendances,
-            'logbooks' => $logbooks,
-            'attendanceCount' => $attendanceCount,
-            'readyAttendanceCount' => $run->attendanceRecords()->where('submission_status', 'submitted')->count(),
-            'logbookCount' => $logbookCount,
-            'waitingFieldCount' => $waitingFieldCount,
-            'readyCount' => $readyCount,
-            'completedCount' => $completedCount,
-            'view' => $view,
-            'status' => $status,
-            'search' => $search,
-            'dateFrom' => $dateFrom,
-            'dateTo' => $dateTo,
+    private function workspace(Request $request, ?PkpaRotationRun $selectedRun = null): View
+    {
+        $request->validate([
+            'q' => ['nullable', 'string', 'max:255'],
+            'domain' => ['nullable', 'integer'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => array_merge(['nullable', 'date_format:Y-m-d'], $request->filled('date_from') ? ['after_or_equal:date_from'] : []),
         ]);
+        $runs = PkpaRotationRun::forSupervisor('internal', $request->user()->core_user_id)
+            ->whereNull('cancelled_at')->when($selectedRun, fn ($q) => $q->whereKey($selectedRun->id))
+            ->with(['practiceDomain', 'practiceSite', 'enrollment', 'attendanceRecords.correctionRequests', 'logbookEntries'])
+            ->latest()->get();
+        abort_if($selectedRun && $runs->isEmpty(), 403);
+        $domains = $runs->pluck('practiceDomain')->filter()->unique('id')->sortBy('name');
+        if ($request->filled('domain')) {
+            $runs = $runs->where('practice_domain_id', $request->integer('domain'));
+        }
+        $search = mb_strtolower(trim($request->string('q')->toString()));
+        $groups = $runs->toBase()->mapWithKeys(function ($run) use ($request, $search) {
+            $name = $run->studentDisplayName().' '.$run->studentDisplaySecondary().' '.$run->practiceSite?->name;
+            $matched = str_contains(mb_strtolower($name), $search);
+            $items = PkpaDailyActivity::forRun($run)->filter(fn ($day) =>
+                (! $request->filled('date_from') || $day->date >= $request->input('date_from'))
+                && (! $request->filled('date_to') || $day->date <= $request->input('date_to'))
+                && ($matched || str_contains(mb_strtolower($day->logbook?->title.' '.$day->logbook?->activity_summary), $search)));
+            return $matched || $items->isNotEmpty() ? [$run->id => $items] : [];
+        });
+        $runs = $runs->whereIn('id', $groups->keys());
+        $history = $groups->flatten(1)->sortByDesc('date');
+        $pending = $history->filter->pending();
+        $tab = match ($request->query('tab', $request->query('view'))) {
+            'overview' => 'overview',
+            'history', 'logbooks', 'all' => 'history',
+            'attendance' => $request->query('attendance_status', 'ready') === 'ready' ? 'validation' : 'history',
+            'validation', 'ready' => 'validation',
+            default => $pending->isNotEmpty() ? 'validation' : 'history',
+        };
+        $status = $request->query('status', match ($request->query('attendance_status')) {
+            'completed' => 'attendance_approved',
+            'revision' => 'attendance_revision',
+            default => null,
+        });
+        $items = $tab === 'validation' ? $pending : $history->filter(fn ($day) => match ($status) {
+            'attendance_approved' => $day->attendance?->submission_status === 'approved',
+            'attendance_revision' => in_array($day->attendance?->submission_status, ['revision_requested', 'rejected'], true),
+            'completed' => $day->complete(),
+            'missing' => ! $day->attendance || (! $day->logbook && ! $day->exempt()),
+            'revision' => in_array($day->attendance?->submission_status, ['revision_requested', 'rejected'], true)
+                || in_array($day->logbook?->status, ['revision_requested', 'rejected'], true),
+            default => true,
+        });
+        $page = min(max(1, $request->integer('page')), max(1, (int) ceil($items->count() / 20)));
+        $days = new LengthAwarePaginator($items->forPage($page, 20)->values(), $items->count(), 20, $page,
+            ['path' => $request->url(), 'query' => ['tab' => $tab] + $request->except('page')]);
+
+        return view('internal-supervisor.pkpa-operations.index',
+            compact('runs', 'domains', 'groups', 'history', 'pending', 'days', 'tab', 'status', 'selectedRun'));
+    }
+
+    public function approveDays(Request $request, PkpaAttendanceService $attendance): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['required', 'string', 'distinct', 'regex:/^\d+:\d{4}-\d{2}-\d{2}:\d+:\d+:\d+:\d+$/D'],
+            'comments' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $actor = $request->user();
+        sort($data['ids'], SORT_STRING);
+        DB::transaction(function () use ($actor, $data, $attendance) {
+            foreach ($data['ids'] as $selection) {
+                [$runId, $date] = explode(':', $selection);
+                $run = PkpaRotationRun::forSupervisor('internal', $actor->core_user_id)
+                    ->whereNull('cancelled_at')->lockForUpdate()->find($runId);
+                abort_unless($run, 403);
+                $record = $run->attendanceRecords()->whereDate('attendance_date', $date)
+                    ->where('submission_status', '!=', 'draft')->lockForUpdate()->first();
+                $entry = $run->logbookEntries()->whereDate('entry_date', $date)
+                    ->where('status', '!=', 'draft')->lockForUpdate()->first();
+                $day = new PkpaDailyActivity($run, $date, $record, $entry);
+                if ($day->selection() !== $selection || (! $day->attendanceReady() && ! $day->logbookReady())) {
+                    throw ValidationException::withMessages(['ids' => 'Data harian berubah. Periksa ulang pilihan. Tidak ada validasi yang disimpan.']);
+                }
+                if ($day->attendanceReady()) {
+                    $attendance->review($record, 'approved', $data['comments'] ?? null, $actor);
+                }
+                if ($day->logbookReady()) {
+                    $this->logbooks->internalReview($entry, 'approved', $data['comments'] ?? null, $actor);
+                }
+            }
+        });
+
+        return back()->with('status', count($data['ids']).' catatan harian berhasil divalidasi.');
     }
 
     public function reviewLogbook(Request $request, PkpaLogbookEntry $entry): RedirectResponse

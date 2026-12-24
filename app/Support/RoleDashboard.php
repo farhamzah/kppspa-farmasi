@@ -63,8 +63,8 @@ class RoleDashboard
             'label' => 'Mahasiswa',
             'route' => 'mahasiswa.dashboard',
             'path' => '/mahasiswa/dashboard',
-            'menu' => ['Dashboard', 'Profil Saya', 'Pendaftaran PKPA', 'Berkas PKPA', 'Pembekalan', 'Jadwal & Wahana', 'Presensi Harian', 'Logbook Harian', 'Portofolio', 'Bimbingan & Kompetensi', 'Ujian', 'Nilai PKPA', 'Hasil Akhir PKPA', 'Dokumen PKPA'],
-            'features' => ['Pembekalan', 'Jadwal & Wahana', 'Presensi Harian', 'Logbook Harian', 'Portofolio', 'Bimbingan & Kompetensi', 'Ujian', 'Nilai PKPA', 'Hasil Akhir PKPA'],
+            'menu' => ['Dashboard', 'Profil Saya', 'Pendaftaran PKPA', 'Berkas PKPA', 'Pembekalan', 'Jadwal & Wahana', 'Presensi & Logbook', 'Portofolio', 'Bimbingan & Kompetensi', 'Ujian', 'Nilai PKPA', 'Hasil Akhir PKPA', 'Dokumen PKPA'],
+            'features' => ['Pembekalan', 'Jadwal & Wahana', 'Presensi & Logbook', 'Portofolio', 'Bimbingan & Kompetensi', 'Ujian', 'Nilai PKPA', 'Hasil Akhir PKPA'],
         ],
         'admin' => [
             'label' => 'Admin',

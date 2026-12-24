@@ -214,8 +214,7 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
             ->assertOk()
             ->assertSee('Jadwal resmi PKPA')
             ->assertSee('Jadwal &amp; Wahana', false)
-            ->assertSee('Presensi Harian')
-            ->assertSee('Logbook Harian')
+            ->assertSee('Presensi & Logbook')
             ->assertSee($assignment->practice_site_name_snapshot)
             ->assertSee('apt. Farhamzah, S.Si., M.T.I')
             ->assertSee('apt. Ayda, S.Farm');
@@ -403,7 +402,7 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
             ->get("/mahasiswa/rotasi-pkpa/{$run->id}")
             ->assertOk()
             ->assertSee($assignment->practice_site_name_snapshot)
-            ->assertSee('Detail Rotasi PKPA');
+            ->assertSee('Presensi & Logbook')->assertSee('Catatan harian');
 
         $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
             ->get('/mahasiswa/jurnal-pkpa')
@@ -414,7 +413,7 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
         $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa'])
             ->get('/mahasiswa/portofolio-pkpa')
             ->assertOk()
-            ->assertSee('Portofolio Digital Rotasi')
+            ->assertSee(\App\Models\PkpaRotationPortfolio::usesUploadReview() ? 'Laporan portofolio per wahana' : 'Portofolio Digital Rotasi')
             ->assertDontSee('difokuskan ke wahana Apotek lebih dulu')
             ->assertSee('Syarat dan jadwal sidang')
             ->assertSee($assignment->practice_site_name_snapshot);

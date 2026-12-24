@@ -9,6 +9,7 @@ use App\Models\PkpaPracticeSite;
 use App\Models\PkpaProgram;
 use App\Models\PkpaPublishedAssignment;
 use App\Models\PkpaRotationRun;
+use App\Support\PkpaDailyActivity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -37,6 +38,10 @@ class PkpaReportService
             'operations' => [
                 'title' => 'Pelaksanaan, Presensi, dan Logbook',
                 'description' => 'Ringkasan pelaksanaan PKPA, presensi, serta logbook per mahasiswa dan wahana.',
+            ],
+            'daily' => [
+                'title' => 'Presensi dan Logbook Harian',
+                'description' => 'Jam kehadiran, kegiatan, dan status pemeriksaan per mahasiswa, wahana, dan tanggal.',
             ],
             'portfolios' => [
                 'title' => 'Status Portofolio PKPA',
@@ -85,6 +90,7 @@ class PkpaReportService
             'placements' => $this->placementRows($request),
             'supervisors' => $this->supervisorRows($request),
             'operations' => $this->operationRows($request),
+            'daily' => $this->dailyRows($request),
             'portfolios' => $this->portfolioRows($request),
             'assessments' => $this->assessmentRows($request),
             default => collect(),
@@ -191,6 +197,27 @@ class PkpaReportService
             ]);
     }
 
+    private function dailyRows(Request $request): Collection
+    {
+        return $this->runQuery($request)->whereNull('cancelled_at')
+            ->with(['program', 'enrollment', 'practiceDomain', 'practiceSite', 'attendanceRecords.correctionRequests', 'logbookEntries'])
+            ->orderBy('scheduled_start_date')->orderBy('pkpa_enrollment_id')->get()->toBase()
+            ->flatMap(fn ($run) => PkpaDailyActivity::forRun($run)->map(fn ($day) => [
+                'Program' => $run->program?->code ?? '-',
+                'NIM' => $run->enrollment?->student_number ?? '-',
+                'Mahasiswa' => $run->studentDisplayName(),
+                'Wahana' => $run->practiceDomain?->name ?? '-',
+                'Tempat' => $run->practiceSite?->name ?? '-',
+                'Tanggal' => $day->date,
+                'Kehadiran' => PkpaDailyActivity::TYPES[$day->attendance?->attendance_type] ?? '-',
+                'Masuk' => substr($day->attendance?->check_in_time ?? '-', 0, 5),
+                'Pulang' => substr($day->attendance?->check_out_time ?? '-', 0, 5),
+                'Presensi' => $day->corrections()->isNotEmpty() ? 'Koreksi diajukan' : $day->attendanceLabel(),
+                'Kegiatan' => $day->logbook?->title ?? '-',
+                'Logbook' => $day->logbookLabel(),
+            ]));
+    }
+
     private function operationRows(Request $request): Collection
     {
         return $this->runQuery($request)
@@ -209,9 +236,9 @@ class PkpaReportService
                     'Tempat Praktik' => $run->practiceSite?->name ?? '-',
                     'Status Pelaksanaan' => $this->label($run->operational_status ?: $run->status),
                     'Total Presensi' => $attendance->count(),
-                    'Presensi Disetujui' => $attendance->where('status', 'approved')->count(),
+                    'Presensi Disetujui' => $attendance->where('submission_status', 'approved')->count(),
                     'Total Logbook' => $logbooks->count(),
-                    'Logbook Selesai' => $logbooks->whereIn('status', ['approved', 'internal_approved', 'locked'])->count(),
+                    'Logbook Selesai' => $logbooks->whereIn('status', ['internal_approved', 'locked'])->count(),
                 ];
             });
     }
