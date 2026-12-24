@@ -175,7 +175,7 @@
                         'Jadwal Bimbingan' => 'internal-supervisor.pkpa-schedule.index',
                         'Jadwal Mahasiswa' => 'field-supervisor.pkpa-schedule.index',
                         'Rotasi PKPA' => 'student.pkpa-operations.index',
-                        'Presensi & Logbook' => 'student.pkpa-operations.index',
+                        'Presensi & Logbook' => $activeRole === 'pembimbing_dalam' ? 'internal-supervisor.pkpa-operations.index' : 'student.pkpa-operations.index',
                         'Akademik Rotasi' => $activeRole === 'mahasiswa' ? 'student.pkpa-academics.index' : 'management.pkpa-academics.index',
                         'Pengaturan Akademik' => 'management.pkpa-academics.index',
                         'Bimbingan & Kompetensi' => match ($activeRole) {
@@ -272,7 +272,9 @@
                         'Jadwal Bimbingan' => ['internal-supervisor.pkpa-schedule.*'],
                         'Jadwal Mahasiswa' => ['field-supervisor.pkpa-schedule.*'],
                         'Rotasi PKPA' => ['student.pkpa-operations.*', 'student.pkpa-attendance.*', 'student.pkpa-logbooks.*'],
-                        'Presensi & Logbook' => ['student.pkpa-operations.*', 'student.pkpa-attendance.*', 'student.pkpa-journals.*', 'student.pkpa-logbooks.*'],
+                        'Presensi & Logbook' => $activeRole === 'pembimbing_dalam'
+                            ? ['internal-supervisor.pkpa-operations.*', 'internal-supervisor.pkpa-attendance.*', 'internal-supervisor.pkpa-logbooks.*', 'internal-supervisor.pkpa-journals.*']
+                            : ['student.pkpa-operations.*', 'student.pkpa-attendance.*', 'student.pkpa-journals.*', 'student.pkpa-logbooks.*'],
                         'Akademik Rotasi' => ['student.pkpa-academics.*', 'student.pkpa-competencies.*', 'student.pkpa-special-tasks.*', 'student.pkpa-rotation-reports.*', 'student.pkpa-guidance.*', 'management.pkpa-academics.*', 'management.pkpa-competency-*', 'management.pkpa-special-task-*', 'management.pkpa-rotation-report-*'],
                         'Pengaturan Akademik' => ['management.pkpa-academics.*', 'management.pkpa-competency-*', 'management.pkpa-special-task-*', 'management.pkpa-rotation-report-*'],
                         'Bimbingan & Kompetensi' => ['student.pkpa-academics.*', 'student.pkpa-competencies.*', 'student.pkpa-special-tasks.*', 'student.pkpa-rotation-reports.*', 'student.pkpa-guidance.*', 'field-supervisor.pkpa-academics.*', 'field-supervisor.pkpa-competencies.*', 'field-supervisor.pkpa-special-tasks.*', 'field-supervisor.pkpa-rotation-reports.*', 'internal-supervisor.pkpa-academics.*', 'internal-supervisor.pkpa-competencies.*', 'internal-supervisor.pkpa-special-tasks.*', 'internal-supervisor.pkpa-rotation-reports.*', 'internal-supervisor.pkpa-guidance.*'],

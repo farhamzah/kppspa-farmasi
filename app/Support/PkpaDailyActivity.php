@@ -65,6 +65,22 @@ final class PkpaDailyActivity
             && $this->corrections()->isEmpty();
     }
 
+    public function outstandingLabel(): string
+    {
+        $reasons = [];
+        if ($this->corrections()->isNotEmpty()) {
+            $reasons[] = 'Koreksi presensi diajukan';
+        }
+        if ($this->attendance?->submission_status !== 'approved') {
+            $reasons[] = 'Presensi: '.$this->attendanceLabel();
+        }
+        if ($this->logbook?->status !== 'internal_approved' && ($this->logbook || ! $this->exempt())) {
+            $reasons[] = 'Logbook: '.$this->logbookLabel();
+        }
+
+        return implode(' / ', $reasons);
+    }
+
     public function attendanceLabel(): string
     {
         return match ($this->attendance?->submission_status) {

@@ -58,7 +58,8 @@ class PkpaRotationOperationController extends Controller
         ]);
         $runs = PkpaRotationRun::forSupervisor('internal', $request->user()->core_user_id)
             ->whereNull('cancelled_at')->when($selectedRun, fn ($q) => $q->whereKey($selectedRun->id))
-            ->with(['practiceDomain', 'practiceSite', 'enrollment', 'attendanceRecords.correctionRequests', 'logbookEntries'])
+            ->with(['practiceDomain', 'practiceDomainOption', 'practiceSite.practiceDomainOption', 'enrollment',
+                'attendanceRecords.correctionRequests', 'logbookEntries'])
             ->latest()->get();
         abort_if($selectedRun && $runs->isEmpty(), 403);
         $domains = $runs->pluck('practiceDomain')->filter()->unique('id')->sortBy('name');
@@ -78,12 +79,13 @@ class PkpaRotationOperationController extends Controller
         $runs = $runs->whereIn('id', $groups->keys());
         $history = $groups->flatten(1)->sortByDesc('date');
         $pending = $history->filter->pending();
+        $unfinished = $history->reject->complete();
         $tab = match ($request->query('tab', $request->query('view'))) {
             'overview' => 'overview',
             'history', 'logbooks', 'all' => 'history',
             'attendance' => $request->query('attendance_status', 'ready') === 'ready' ? 'validation' : 'history',
             'validation', 'ready' => 'validation',
-            default => $pending->isNotEmpty() ? 'validation' : 'history',
+            default => $pending->isNotEmpty() ? 'validation' : 'overview',
         };
         $status = $request->query('status', match ($request->query('attendance_status')) {
             'completed' => 'attendance_approved',
@@ -94,6 +96,7 @@ class PkpaRotationOperationController extends Controller
             'attendance_approved' => $day->attendance?->submission_status === 'approved',
             'attendance_revision' => in_array($day->attendance?->submission_status, ['revision_requested', 'rejected'], true),
             'completed' => $day->complete(),
+            'unfinished' => ! $day->complete(),
             'missing' => ! $day->attendance || (! $day->logbook && ! $day->exempt()),
             'revision' => in_array($day->attendance?->submission_status, ['revision_requested', 'rejected'], true)
                 || in_array($day->logbook?->status, ['revision_requested', 'rejected'], true),
@@ -104,7 +107,7 @@ class PkpaRotationOperationController extends Controller
             ['path' => $request->url(), 'query' => ['tab' => $tab] + $request->except('page')]);
 
         return view('internal-supervisor.pkpa-operations.index',
-            compact('runs', 'domains', 'groups', 'history', 'pending', 'days', 'tab', 'status', 'selectedRun'));
+            compact('runs', 'domains', 'groups', 'history', 'pending', 'unfinished', 'days', 'tab', 'status', 'selectedRun'));
     }
 
     public function approveDays(Request $request, PkpaAttendanceService $attendance): RedirectResponse

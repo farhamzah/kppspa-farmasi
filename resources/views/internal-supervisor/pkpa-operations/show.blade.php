@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Pemantauan Mahasiswa')
-@section('page_title', $selectedLogbook ? 'Validasi Logbook' : 'Pemantauan Mahasiswa')
+@section('title', 'Presensi & Logbook')
+@section('page_title', $selectedLogbook ? 'Validasi Logbook' : 'Presensi & Logbook')
 @section('content')
 @php
     $statusLabel = [

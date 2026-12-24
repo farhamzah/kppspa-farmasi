@@ -84,8 +84,8 @@ class RoleDashboard
             'label' => 'Pembimbing Dalam',
             'route' => 'pembimbing-dalam.dashboard',
             'path' => '/pembimbing-dalam/dashboard',
-            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Penilaian Mahasiswa'],
-            'features' => ['Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Pemantauan Mahasiswa', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Penilaian Mahasiswa'],
+            'menu' => ['Dashboard', 'Profil Saya', 'Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Presensi & Logbook', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Penilaian Mahasiswa'],
+            'features' => ['Jadwal Bimbingan', 'Mahasiswa Bimbingan', 'Presensi & Logbook', 'Bimbingan & Kompetensi', 'Review Portofolio', 'Penilaian Mahasiswa'],
         ],
         'pembimbing_lapangan' => [
             'label' => 'Preseptor',

@@ -243,7 +243,10 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
             ->assertOk()
             ->assertSee('Daftar per wahana')
             ->assertSee('Apotek')
-            ->assertSee('Pemantauan Mahasiswa')
+            ->assertSee('Presensi & Logbook')
+            ->assertSee(route('internal-supervisor.pkpa-operations.index'), false)
+            ->assertDontSee(route('student.pkpa-operations.index'), false)
+            ->assertDontSee('Pemantauan Mahasiswa')
             ->assertDontSee('Review Logbook')
             ->assertSee($assignment->student_name_snapshot)
             ->assertSee('Aktif di portal');

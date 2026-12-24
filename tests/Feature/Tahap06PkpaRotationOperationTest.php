@@ -497,6 +497,30 @@ class Tahap06PkpaRotationOperationTest extends TestCase
         $this->assertSame(1, $summary['Logbook Selesai']);
     }
 
+    public function test_daily_overview_distinguishes_unfinished_days_from_the_validation_queue(): void
+    {
+        config()->set('my_pkpa.preceptor_document_validation_enabled', false);
+        $run = $this->activatedRun();
+        $url = route('student.pkpa-operations.daily.store', $run);
+        $queue = route('internal-supervisor.pkpa-operations.index');
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa']);
+        $this->post($url, $this->dailyData())->assertSessionHasNoErrors();
+        $this->post($url, ['mode' => 'attendance', 'attendance_date' => '2026-07-17'] + $this->dailyData())
+            ->assertSessionHasNoErrors();
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam']);
+        $this->get($queue)->assertOk()->assertViewHas('tab', 'validation');
+        $this->post(route('internal-supervisor.pkpa-operations.approve-days'), [
+            'ids' => PkpaDailyActivity::forRun($run->fresh())->map->selection()->all(),
+        ])->assertSessionHasNoErrors();
+        $this->get($queue)->assertOk()->assertViewHas('tab', 'overview')
+            ->assertSee('Presensi & Logbook')->assertDontSee('Pemantauan Mahasiswa')
+            ->assertSee('2 catatan harian')->assertSee('1 belum selesai')->assertSee('Logbook: Belum dikirim')
+            ->assertSee('status=unfinished')->assertViewHas('pending', fn ($items) => $items->isEmpty());
+        $this->get($queue.'?tab=history&status=unfinished')->assertOk()
+            ->assertSee('Logbook: Belum dikirim')->assertDontSee('Pelayanan harian');
+        $this->get($queue.'?tab=history')->assertOk()->assertSee('Pelayanan harian');
+    }
+
     public function test_only_approved_weekday_absences_reduce_daily_logbook_targets(): void
     {
         $run = $this->activatedRun();

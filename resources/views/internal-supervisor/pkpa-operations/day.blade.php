@@ -6,7 +6,8 @@
     $type = \App\Support\PkpaDailyActivity::TYPES[$record?->attendance_type] ?? '';
     $date = ($record?->attendance_date ?? $entry->entry_date)->translatedFormat('d M Y');
 @endphp
-<article class="p-4 text-sm">
+<article class="px-4 py-2 text-sm">
+    @if($tab === 'validation')
     <div class="grid gap-3 md:grid-cols-[11rem_12rem_minmax(0,1fr)] md:items-start">
         <div>
             <p class="font-bold">{{ $date }}</p>
@@ -32,8 +33,32 @@
             <p class="{{ $day->logbookReady() ? 'text-amber-800' : 'text-slate-600' }}">{{ $day->logbookLabel() }}</p>
         </div>
     </div>
-    <details class="mt-2" @if($day->corrections()->isNotEmpty()) open @endif>
+    @endif
+    <details @if($day->corrections()->isNotEmpty()) open @endif>
+        @if($tab === 'history')
+            <summary class="grid cursor-pointer items-center gap-1 py-1 hover:bg-slate-50 md:grid-cols-[7rem_9rem_minmax(0,1fr)_auto] md:gap-3">
+                <span class="font-semibold">{{ $date }}</span>
+                <span class="text-slate-600">{{ $type ?: 'Tanpa presensi' }}
+                    @if($record?->attendance_type === 'present')
+                        <span class="block tabular-nums">{{ substr($record->check_in_time ?? '-', 0, 5) }} - {{ substr($record->check_out_time ?? '-', 0, 5) }}</span>
+                    @endif
+                </span>
+                <span class="min-w-0 break-words">
+                    {{ $entry?->title ?: ($day->exempt() ? 'Logbook tidak wajib' : 'Tanpa logbook') }}
+                    @unless($day->complete())<span class="block font-semibold text-amber-800">{{ $day->outstandingLabel() }}</span>@endunless
+                </span>
+                <span class="flex items-center gap-3">
+                    @if($day->complete())<span class="rounded-md bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800">Selesai</span>@endif
+                    <span class="font-semibold text-cyan-800">Rincian</span>
+                </span>
+            </summary>
+            <div class="flex flex-wrap gap-3 border-t border-slate-100 py-2 text-slate-600">
+                <span>Presensi: {{ $day->attendanceLabel() }}</span>
+                <span>Logbook: {{ $day->logbookLabel() }}</span>
+            </div>
+        @else
         <summary class="cursor-pointer py-2 font-bold text-cyan-800">{{ $day->pending() ? 'Periksa & beri keputusan' : 'Lihat rincian' }}</summary>
+        @endif
         <div class="grid gap-5 border-t border-slate-100 py-3 lg:grid-cols-2">
             @foreach(['attendance' => 'Presensi', 'logbook' => 'Logbook'] as $kind => $label)
                 @php($isAttendance = $kind === 'attendance')

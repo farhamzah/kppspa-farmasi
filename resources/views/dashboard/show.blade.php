@@ -40,7 +40,9 @@
         'Pembekalan' => 'Pretest, posttest, dan hasil pembekalan sebelum PKPA berjalan.',
         'PKPA Saya' => 'Jadwal resmi PKPA yang sudah diterbitkan ke portal.',
         'Jadwal & Wahana' => 'Jadwal resmi, tempat praktik, dan pembimbing pada setiap wahana.',
-        'Presensi & Logbook' => 'Kehadiran, kegiatan, dan catatan revisi harian per wahana.',
+        'Presensi & Logbook' => $activeRole === 'pembimbing_dalam'
+            ? 'Periksa dan validasi presensi serta kegiatan harian mahasiswa bimbingan.'
+            : 'Kehadiran, kegiatan, dan catatan revisi harian per wahana.',
         'Penempatan PKPA' => 'Ringkasan penempatan resmi per wahana dan tempat praktik.',
         'Logbook' => 'Catatan aktivitas harian PKPA per wahana.',
         'Akademik Rotasi' => 'Kompetensi, tugas, dan keluaran akademik tiap rotasi.',
@@ -176,7 +178,7 @@
         'Logbook' => 'student.pkpa-journals.index',
         'Akademik Rotasi' => 'student.pkpa-academics.index',
         'Jadwal & Wahana' => 'student.pkpa-schedule.index',
-        'Presensi & Logbook' => 'student.pkpa-operations.index',
+        'Presensi & Logbook' => $activeRole === 'pembimbing_dalam' ? 'internal-supervisor.pkpa-operations.index' : 'student.pkpa-operations.index',
         'Portofolio' => 'student.pkpa-portfolios.index',
         'Bimbingan & Kompetensi' => match ($activeRole) {
             'mahasiswa' => 'student.pkpa-academics.index',
