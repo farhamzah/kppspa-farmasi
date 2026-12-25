@@ -52,6 +52,24 @@ class PkpaCompreExternalAssessmentTest extends TestCase
         return [$link, $token];
     }
 
+    public function test_replacing_link_returns_to_examiner_even_when_previous_url_is_avatar(): void
+    {
+        [$link, $token] = $this->assignment();
+        $show = route('management.pkpa-compre.show', $link);
+        $replace = route('management.pkpa-compre.replace', $link);
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp'])
+            ->from('/profile/core-avatar?viewer=1')
+            ->post($replace, ['reason' => 'Bagikan', 'expires_at' => now()->addDays(8)->toDateTimeString()])
+            ->assertRedirect($show);
+        $newToken = $link->fresh()->share_token;
+        $this->assertNotSame($token, $newToken);
+        $this->get($show)->assertOk()->assertSee($newToken);
+        $this->get($show)->assertOk()->assertSee($newToken);
+        $this->from('/profile/core-avatar?viewer=1')->post($replace, ['reason' => ''])
+            ->assertRedirect($show)->assertSessionHasErrors(['reason', 'expires_at']);
+        $this->assertSame($newToken, $link->fresh()->share_token);
+    }
+
     public function test_coordinator_can_copy_links_without_reissuing_or_changing_scores(): void
     {
         [$link, $token] = $this->assignment();

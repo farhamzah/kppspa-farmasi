@@ -56,16 +56,21 @@ class PkpaCompreExaminerController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'max:1500']]);
         $service->changeLink($link, $request->user(), $data['reason']);
 
-        return back()->with('status', 'Tautan dicabut. Nilai dan riwayat tetap tersimpan.');
+        return redirect()->route('management.pkpa-compre.show', $link)->with('status', 'Tautan dicabut. Nilai dan riwayat tetap tersimpan.');
     }
 
     public function replace(Request $request, PkpaCompreExaminerLink $link, PkpaCompreExternalService $service)
     {
-        $data = $request->validate(['reason' => ['required', 'string', 'max:1500'],
+        $validator = validator($request->all(), ['reason' => ['required', 'string', 'max:1500'],
             'expires_at' => ['required', 'date', 'after:now', 'before:'.now()->addDays(90)->toDateString()]]);
+        if ($validator->fails()) {
+            throw (new \Illuminate\Validation\ValidationException($validator))
+                ->redirectTo(route('management.pkpa-compre.show', $link));
+        }
+        $data = $validator->validated();
         $linkToken = $service->changeLink($link, $request->user(), $data['reason'], $data['expires_at']);
 
-        return back()->with('issued_link', route('pkpa-compre.external.open', $linkToken))->with('status', 'Tautan pengganti dibuat. Tautan dan sesi lama tidak berlaku.');
+        return redirect()->route('management.pkpa-compre.show', $link)->with('issued_link', route('pkpa-compre.external.open', $linkToken))->with('status', 'Tautan pengganti dibuat. Tautan dan sesi lama tidak berlaku.');
     }
 
     public function reopen(Request $request, PkpaCompreExternalScore $score, PkpaCompreExternalService $service)
