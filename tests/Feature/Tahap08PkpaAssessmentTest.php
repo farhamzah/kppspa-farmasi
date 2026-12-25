@@ -574,14 +574,82 @@ class Tahap08PkpaAssessmentTest extends TestCase
             ->get(route('student.pkpa-grades.index'))->assertOk()->assertSee('Puskesmas')->assertSee('Belum dirilis')->assertDontSee('80,00');
     }
 
+    public function test_new_pbf_supervisor_rubric_uses_revised_weights_and_preserves_feedback(): void
+    {
+        $fixture = $this->runtimeFixture('PBF');
+        $this->activeScheme($fixture['programDomain']);
+        $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($fixture['run'], $this->admin);
+        $score = $assessment->componentScores()->whereHas('assessor', fn ($q) => $q->where('assessor_type', 'internal_supervisor'))->firstOrFail();
+        $index = route('internal-supervisor.pkpa-assessments.index');
+        $save = route('internal-supervisor.pkpa-assessments.scores.save', $score);
+        $submit = route('internal-supervisor.pkpa-assessments.scores.submit', $score);
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
+            ->get($index)->assertOk()->assertSee('18 butir')->assertSee('Analisis kasus berdasarkan CDOB dan regulasi')
+            ->assertSee('Reflektif, kritis, dan realistis')->assertDontSee('Nilai total manual')->assertDontSee('name="raw_score"', false);
+        $this->post($save, ['raw_score' => 99])->assertSessionHasErrors('criteria');
+        $this->post($save, ['criteria' => ['portfolio_1' => 6]])->assertSessionHasErrors('criteria.portfolio_1');
+        $data = $this->guidePayload($score, 4);
+        $this->assertCount(18, $data['criteria']);
+        $data['criteria']['attitude_2'] = 5;
+        $data['criteria']['attitude_3'] = 2;
+        $data['criteria']['reflection_1'] = 5;
+        $data['criterion_notes'] = ['attitude_2' => 'Tepat waktu'];
+        $data['strengths'] = 'Teliti';
+        $data['improvements'] = 'Komunikasi';
+        $data['development_suggestions'] = 'Latihan presentasi';
+        $data['recommendations']['final_exam_recommended'] = 'no';
+        $draft = ['criteria' => ['portfolio_1' => 4], 'criterion_notes' => ['portfolio_1' => 'Belum lengkap']];
+        $this->post($save, $draft)->assertSessionHasNoErrors();
+        $this->assertSame('8.0000', $score->fresh()->raw_score);
+        $this->get($index)->assertOk()->assertSee('1/18 butir')->assertSee('Belum lengkap');
+        $this->post($submit, $draft + ['recommendations' => $data['recommendations']])->assertSessionHasErrors('assessment');
+        $this->post($submit, ['recommendations' => []] + $data)->assertSessionHasErrors('assessment');
+        $this->assertSame('8.0000', $score->fresh()->raw_score);
+        $this->post($submit, $data)->assertSessionHasNoErrors();
+        $score->refresh();
+        $this->assertSame('80.8000', $score->raw_score);
+        $this->assertSame('submitted', $score->status);
+        $this->assertSame('Tepat waktu', $score->source_summary['criterion_notes']['attitude_2']);
+        $this->assertSame('Latihan presentasi', $score->source_summary['feedback']['development_suggestions']);
+        $this->assertSame('no', $score->source_summary['recommendations']['final_exam_recommended']);
+        $this->get($index)->assertOk()->assertSee('Huruf mutu pembimbing: A-')->assertSee('Tepat waktu')->assertDontSee('data-score-submit', false);
+        $this->post($save, $draft)->assertSessionHasErrors('score');
+        $this->assertSame('80.8000', $score->fresh()->raw_score);
+    }
+
+    public function test_coordinator_uses_pbf_supervisor_rubric_with_recording_basis(): void
+    {
+        $fixture = $this->runtimeFixture('PBF');
+        $this->activeScheme($fixture['programDomain']);
+        $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($fixture['run'], $this->admin);
+        $score = $assessment->componentScores()->whereHas('assessor', fn ($q) => $q->where('assessor_type', 'internal_supervisor'))->firstOrFail();
+        $show = route('management.pkpa-assessments.scores.show', $score);
+        $submit = route('management.pkpa-assessments.scores.submit', $score);
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp'])
+            ->get($show)->assertOk()->assertSee('18 butir')->assertSee('Dasar pencatatan oleh koordinator')->assertDontSee('menunggu konfirmasi');
+        $this->get($show.'?panel=1')->assertOk()->assertSee('Kedalaman refleksi dan evaluasi diri');
+        $this->post($submit, ['criteria' => ['portfolio_1' => 4]])->assertSessionHasErrors('recording_basis');
+        $this->post($submit, ['raw_score' => 77, 'recording_basis' => 'Hardcopy'])->assertSessionHasErrors('criteria');
+        $this->assertNull($score->fresh()->raw_score);
+        $this->post($submit, $this->guidePayload($score) + ['criterion_notes' => ['case_2' => 'Sesuai CDOB']])->assertSessionHasNoErrors();
+        $score->refresh();
+        $this->assertSame('100.0000', $score->raw_score);
+        $this->assertSame('manual_coordinator', $score->source_summary['method']);
+        $this->assertSame('Sesuai CDOB', $score->source_summary['criterion_notes']['case_2']);
+        $this->assertSame('internal_supervisor', $score->source_summary['assessor_type']);
+        $this->get($show)->assertOk()->assertSee('Huruf mutu pembimbing: A (4.00)')->assertSee('Sesuai CDOB');
+    }
+
     public function test_manual_pbf_finalizes_current_input_and_rejects_stale_form(): void
     {
         $fixture = $this->runtimeFixture('PBF');
         $this->activeScheme($fixture['programDomain']);
         $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($fixture['run'], $this->admin);
         $score = $assessment->componentScores()->whereHas('assessor', fn ($q) => $q->where('assessor_type', 'internal_supervisor'))->firstOrFail();
+        $score->update(['status' => 'draft', 'raw_score' => 70, 'comments' => 'Draf manual lama']);
         $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam'])
-            ->get(route('internal-supervisor.pkpa-assessments.index'))->assertOk()->assertSee('Nilai total manual');
+            ->get(route('internal-supervisor.pkpa-assessments.index'))->assertOk()->assertSee('Nilai total manual')
+            ->assertSee('Draf manual lama')->assertDontSee('name="criteria[', false);
         $this->post(route('internal-supervisor.pkpa-assessments.scores.save', $score), ['raw_score' => 72, 'score_version' => $score->row_version])->assertSessionHasNoErrors();
         $url = route('internal-supervisor.pkpa-assessments.scores.submit', $score);
         $this->post($url, ['raw_score' => 83, 'score_version' => $score->row_version])->assertSessionHasErrors('score');
@@ -593,7 +661,7 @@ class Tahap08PkpaAssessmentTest extends TestCase
 
     public function test_supervisor_rubrics_match_the_guide_and_keep_previous_manual_drafts(): void
     {
-        foreach (['APT' => [35, 30, 20, 15], 'PKM' => [25, 25, 20, 20, 10], 'RS' => [25, 25, 20, 20, 10],
+        foreach (['APT' => [35, 30, 20, 15], 'PBF' => [20, 10, 20, 20, 15, 10, 5], 'PKM' => [25, 25, 20, 20, 10], 'RS' => [25, 25, 20, 20, 10],
             'DINKES' => [40, 25, 10, 15, 10], 'LOKAPOM' => [10, 15, 20, 20, 20, 15], 'IND' => [20, 15, 20, 15, 15, 15]] as $key => $weights) {
             $sections = \App\Support\PkpaSupervisorRubric::sections($key);
             $this->assertEquals($weights, array_column($sections, 'weight'));

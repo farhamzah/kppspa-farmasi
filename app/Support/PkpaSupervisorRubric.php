@@ -8,8 +8,9 @@ class PkpaSupervisorRubric
 {
     public const VERSION = 'PANDUAN-PKPA-2026-DOSPEM-v1';
 
-    // Lampiran 23 (PBF) totals 95 instead of 100. Keep direct entry pending clarification.
-    public const APPENDICES = ['APT' => 9, 'RS' => 12, 'PKM' => 15, 'DINKES' => 18, 'LOKAPOM' => 21, 'IND' => 25];
+    public const PBF_REFERENCE = 'Lembar Penilaian Dospem PKPA PBF (revisi 100%)';
+
+    public const APPENDICES = ['APT' => 9, 'RS' => 12, 'PKM' => 15, 'DINKES' => 18, 'LOKAPOM' => 21, 'PBF' => 23, 'IND' => 25];
 
     public static function supports(PkpaRotationComponentScore $score, string $key): bool
     {
@@ -27,6 +28,64 @@ class PkpaSupervisorRubric
     {
         return match ($key) {
             'APT' => PkpaApotekAssessment::sections('internal_supervisor'),
+            'PBF' => [
+                self::group('portfolio', 'Portofolio PKPA', [10, 5, 5],
+                    ['Kelengkapan isi portofolio', 'Kerapihan dan sistematika penyusunan', 'Kelengkapan dokumentasi kegiatan'], [
+                        5 => 'Sangat lengkap, sistematis, dan sesuai pedoman',
+                        4 => 'Lengkap, terdapat kekurangan kecil',
+                        3 => 'Cukup lengkap',
+                        2 => 'Kurang lengkap',
+                        1 => 'Tidak lengkap',
+                    ]),
+                self::group('logbook', 'Logbook Harian', [5, 5],
+                    ['Kelengkapan logbook', 'Konsistensi pengisian logbook'], [
+                        5 => 'Lengkap, konsisten, tervalidasi',
+                        4 => 'Hampir lengkap',
+                        3 => 'Cukup',
+                        2 => 'Banyak yang kosong',
+                        1 => 'Tidak tersedia',
+                    ]),
+                self::group('report', 'Laporan Kegiatan', [5, 5, 10],
+                    ['Kesesuaian isi dengan kegiatan PKPA', 'Kemampuan mendeskripsikan kegiatan', 'Analisis dan pembahasan'], [
+                        5 => 'Analisis sangat baik dan kritis',
+                        4 => 'Analisis baik',
+                        3 => 'Deskriptif',
+                        2 => 'Kurang mendalam',
+                        1 => 'Tidak sesuai',
+                    ]),
+                self::group('case', 'Studi Kasus', [5, 10, 5],
+                    ['Ketepatan identifikasi masalah', 'Analisis kasus berdasarkan CDOB dan regulasi', 'Ketepatan rekomendasi penyelesaian'], [
+                        5 => 'Analisis komprehensif dan solusi tepat',
+                        4 => 'Analisis baik',
+                        3 => 'Analisis cukup',
+                        2 => 'Analisis kurang',
+                        1 => 'Tidak mampu menganalisis',
+                    ]),
+                self::group('presentation', 'Presentasi dan Seminar', [5, 5, 5],
+                    ['Penguasaan materi', 'Kemampuan komunikasi', 'Kemampuan menjawab pertanyaan'], [
+                        5 => 'Sangat komunikatif dan menguasai materi',
+                        4 => 'Menguasai materi',
+                        3 => 'Cukup',
+                        2 => 'Kurang percaya diri',
+                        1 => 'Tidak menguasai',
+                    ]),
+                self::group('attitude', 'Sikap Akademik', [5, 3, 2],
+                    ['Etika akademik dan profesionalisme', 'Kedisiplinan', 'Inisiatif dan kemandirian'], [
+                        5 => 'Sangat profesional',
+                        4 => 'Profesional',
+                        3 => 'Cukup',
+                        2 => 'Kurang disiplin',
+                        1 => 'Tidak profesional',
+                    ]),
+                self::group('reflection', 'Refleksi dan Self Assessment', [5],
+                    ['Kedalaman refleksi dan evaluasi diri'], [
+                        5 => 'Reflektif, kritis, dan realistis',
+                        4 => 'Reflektif',
+                        3 => 'Cukup',
+                        2 => 'Kurang mendalam',
+                        1 => 'Tidak ada refleksi',
+                    ]),
+            ],
             'RS', 'PKM' => [
                 self::group('portfolio', 'Portofolio', 5, ['Kelengkapan isi portofolio', 'Sistematika penulisan', 'Kerapihan dan format penulisan', 'Kelengkapan logbook', 'Kelengkapan dokumentasi']),
                 self::group('case', 'Laporan Kasus', [3, 5, 5, 4, 4, 4], ['Pengumpulan data pasien', 'Ketepatan penyusunan SOAP', 'Analisis Drug Related Problem (DRP)', 'Monitoring terapi obat', 'Ketepatan intervensi farmasi', 'Kesimpulan kasus']),
@@ -66,14 +125,14 @@ class PkpaSupervisorRubric
         return self::group($code, $title, array_fill(0, count($names), $weight / count($names)), $names);
     }
 
-    private static function group(string $code, string $title, int|array $weights, array $names): array
+    private static function group(string $code, string $title, int|array $weights, array $names, ?array $rubric = null): array
     {
         $criteria = [];
         foreach ($names as $index => $name) {
             $criteria[] = [
                 'code' => $code.'_'.($index + 1), 'name' => $name,
                 'weight' => is_array($weights) ? $weights[$index] : $weights,
-                'automatic' => false, 'rubric' => PkpaApotekAssessment::generalRubric(),
+                'automatic' => false, 'rubric' => $rubric ?? PkpaApotekAssessment::generalRubric(),
             ];
         }
 

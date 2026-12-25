@@ -20,9 +20,6 @@
         <section id="wahana-{{ $items->first()->id }}" class="scroll-mt-28 rounded-lg border border-slate-200 bg-white">
             <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
                 <h2 class="font-bold text-slate-950">{{ $venue }}</h2>
-                @if($venue === 'PBF' && $routePrefix === 'internal-supervisor')
-                    <span class="text-xs font-medium text-slate-600">Nilai total manual · Bobot rubrik menunggu konfirmasi</span>
-                @endif
             </header>
             <div class="divide-y divide-slate-200">
                 @foreach($items->sortBy(fn ($run) => $run->studentDisplayName()) as $run)
@@ -59,6 +56,9 @@
                                         <span class="font-semibold {{ $final ? 'text-emerald-800' : 'text-slate-700' }}">
                                             {{ $final ? 'Terkirim dan terkunci' : ($score->status === 'draft' ? 'Draf' : 'Siap dinilai') }}
                                             @if($savedTotal !== null) · {{ $savedTotal }} @endif
+                                            @if($venue === 'PBF' && $routePrefix === 'internal-supervisor')
+                                                · {{ $guide ? data_get($score->source_summary, 'completed_criteria', 0).'/18 butir' : 'Nilai total manual' }}
+                                            @endif
                                             @if($scores->count() > 1) · {{ $score->component_name_snapshot }} @endif
                                         </span>
                                         <span class="font-bold text-cyan-800">{{ $final ? 'Lihat nilai' : ($score->status === 'draft' ? 'Lanjutkan draf' : 'Isi nilai') }} &rsaquo;</span>

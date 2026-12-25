@@ -8,12 +8,24 @@ const updateRubric = (form) => {
     const output = form?.querySelector('[data-assessment-total]');
     if (!output || form.dataset.assessmentLocked === 'true') return;
 
+    let answered = 0;
+    const subtotals = new Map();
     const total = scoreRows(form).reduce((sum, row) => {
         const selected = row.querySelector('input:checked')?.value;
         const automatic = row.querySelector('[data-auto-score]')?.dataset.autoScore;
-        return sum + Number(row.dataset.weight) * Number(selected ?? automatic ?? 0) / 5;
+        if (selected || automatic) answered++;
+        const points = Number(row.dataset.weight) * Number(selected ?? automatic ?? 0) / 5;
+        const section = row.closest('[data-pbf-section]');
+        if (section) subtotals.set(section, (subtotals.get(section) ?? 0) + points);
+        return sum + points;
     }, 0);
     output.textContent = total.toFixed(2);
+    subtotals.forEach((points, section) => {
+        section.querySelector('[data-pbf-subtotal]').textContent = points.toFixed(2);
+    });
+    form.querySelectorAll('[data-pbf-count]').forEach(counter => counter.textContent = answered);
+    const footerTotal = form.querySelector('[data-pbf-total]');
+    if (footerTotal) footerTotal.textContent = output.textContent;
 };
 
 const showText = (element, value = '') => {

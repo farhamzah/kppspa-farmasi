@@ -83,6 +83,7 @@ abstract class PkpaSupervisorAssessmentController extends Controller
             if (PkpaPreceptorAssessment::supports($current)) {
                 $data = $request->validate([
                     'criteria' => ['required', 'array'], 'criteria.*' => ['nullable', 'integer', 'between:1,5'],
+                    'criterion_notes' => ['nullable', 'array'], 'criterion_notes.*' => ['nullable', 'string', 'max:1000'],
                     'overall_comments' => ['nullable', 'string'], 'strengths' => ['nullable', 'string'],
                     'improvements' => ['nullable', 'string'], 'development_suggestions' => ['nullable', 'string'],
                     'recommendations' => ['nullable', 'array'], 'recommendations.*' => ['nullable', 'in:yes,no'],

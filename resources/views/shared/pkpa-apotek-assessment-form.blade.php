@@ -3,6 +3,7 @@
     $score->setRelation('assessment', $assignment->assessment);
     $rubricKey = \App\Support\PkpaPreceptorAssessment::keyFor($assignment->assessment->rotationRun);
     $rubricName = \App\Support\PkpaPreceptorAssessment::name($rubricKey);
+    $pbfSupervisor = $rubricKey === 'PBF' && $assessorType === 'internal_supervisor';
     $sections = \App\Support\PkpaPreceptorAssessment::sectionsFor($score);
     $levelLabels = \App\Support\PkpaApotekAssessment::levelLabels();
     $summary = $score->source_summary ?? [];
@@ -63,6 +64,13 @@
                 <p class="text-sm font-black text-slate-950">Rubrik Penilaian PKPA {{ $rubricName }}</p>
                 @if($assessorType === 'field_supervisor')
                     <p class="mt-1 text-xs text-slate-500">{{ \App\Support\PkpaPreceptorAssessment::reference($rubricKey) }}</p>
+                @elseif($pbfSupervisor)
+                    <p class="mt-1 text-sm text-slate-600">Pembimbing Dalam · 7 kelompok · 18 butir · Bobot 100%</p>
+                    <p class="mt-1 text-sm font-semibold text-cyan-800"><span data-pbf-count>{{ $summary['completed_criteria'] ?? 0 }}</span> dari 18 butir terisi</p>
+                    @if($locked && ($summary['completed_criteria'] ?? 0) === 18 && $score->raw_score !== null)
+                        @php $grade = \App\Support\PkpaComprePolicy::grade((float) $score->raw_score); @endphp
+                        <p class="mt-1 font-bold text-emerald-800">Huruf mutu pembimbing: {{ $grade['letter'] }} ({{ $grade['points'] }})</p>
+                    @endif
                 @else
                     <p class="mt-1 text-xs text-slate-600">Pembimbing Dalam · Lampiran {{ \App\Support\PkpaSupervisorRubric::APPENDICES[$rubricKey] }} · {{ count(array_merge(...array_column($sections, 'criteria'))) }} butir @if($rubricKey === 'IND') · Rata-rata per kelompok @endif</p>
                 @endif
@@ -97,11 +105,27 @@
 
     <div class="divide-y divide-slate-200">
         @foreach($sections as $section)
-            <section class="px-4 sm:px-5 {{ $compact ? 'py-3' : 'py-5' }}">
-                <div class="flex items-center justify-between gap-3">
+            <section class="px-4 sm:px-5 {{ $compact ? 'py-3' : 'py-5' }}" @if($pbfSupervisor) data-pbf-section @endif>
+                <div class="flex flex-wrap items-center justify-between gap-3">
                     <h3 class="text-base font-black text-slate-950">{{ $section['title'] }}</h3>
+                    @if($pbfSupervisor)
+                        <span class="text-sm font-semibold tabular-nums text-cyan-800">Subtotal <output data-pbf-subtotal>{{ number_format((float) data_get($summary, 'sections.'.$loop->index.'.score', 0), 2) }}</output> / {{ $section['weight'] }}</span>
+                    @else
                     <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">Bobot {{ $section['weight'] }}%</span>
+                    @endif
                 </div>
+                @if($pbfSupervisor)
+                    <details class="mt-2">
+                        <summary class="cursor-pointer text-sm font-semibold text-cyan-800">Panduan skor {{ $section['title'] }}</summary>
+                        <dl class="mt-2 divide-y divide-slate-200 bg-slate-50 px-3 text-sm">
+                            @foreach($section['criteria'][0]['rubric'] as $value => $description)
+                                <div class="grid gap-1 py-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                                    <dt class="font-bold">{{ $value }} · {{ $levelLabels[$value] }}</dt><dd>{{ $description }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    </details>
+                @endif
                 <div class="mt-4 divide-y divide-slate-100">
                     @foreach($section['criteria'] as $criterion)
                         @php
@@ -125,16 +149,26 @@
                                 @if($criterion['automatic'])
                                     <div class="grid h-11 w-14 place-items-center rounded-xl border-2 border-cyan-600 bg-cyan-50 text-sm font-black text-cyan-800" data-auto-score="{{ $savedValue }}">{{ $savedValue }}</div>
                                 @else
-                                    <div class="grid shrink-0 grid-cols-5 gap-1.5" role="radiogroup" aria-label="Skor {{ $criterion['name'] }}">
+                                    <div class="grid w-full max-w-[244px] shrink-0 grid-cols-5 gap-1.5" role="radiogroup" aria-label="Skor {{ $criterion['name'] }}">
                                         @foreach($levelLabels as $value => $label)
-                                            <label class="cursor-pointer">
+                                            <label class="cursor-pointer" @if($pbfSupervisor) title="{{ $label }}: {{ $criterion['rubric'][$value] }}" @endif>
+                                                @if($pbfSupervisor)<span class="sr-only">{{ $label }}: {{ $criterion['rubric'][$value] }}</span>@endif
                                                 <input class="peer sr-only" type="radio" name="criteria[{{ $criterion['code'] }}]" value="{{ $value }}" @checked((string) $savedValue === (string) $value) @disabled($locked) @if(!$locked) required @endif>
-                                                <span class="grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-sm font-black text-slate-600 transition peer-checked:border-cyan-700 peer-checked:bg-cyan-700 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-500">{{ $value }}</span>
+                                                <span class="grid h-11 w-full place-items-center rounded-xl border border-slate-200 bg-white text-sm font-black text-slate-600 transition peer-checked:border-cyan-700 peer-checked:bg-cyan-700 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-500">{{ $value }}</span>
                                             </label>
                                         @endforeach
                                     </div>
                                 @endif
                             </div>
+                            @if($pbfSupervisor)
+                                @php $note = $isSubmittedForm ? old('criterion_notes.'.$criterion['code']) : data_get($summary, 'criterion_notes.'.$criterion['code']); @endphp
+                                @if(!$locked || filled($note))
+                                    <details @if(filled($note)) open @endif class="mt-1">
+                                        <summary class="cursor-pointer text-xs font-semibold text-cyan-800">Catatan butir</summary>
+                                        <textarea name="criterion_notes[{{ $criterion['code'] }}]" rows="2" maxlength="1000" aria-label="Catatan {{ $criterion['name'] }}" class="mt-2 w-full rounded-md border border-slate-300 p-2 text-sm" @disabled($locked)>{{ $note }}</textarea>
+                                    </details>
+                                @endif
+                            @else
                             <details class="mt-3">
                                 <summary class="cursor-pointer text-xs font-bold text-cyan-700">Lihat panduan skor</summary>
                                 <div class="mt-2 grid gap-2 lg:grid-cols-5">
@@ -143,6 +177,7 @@
                                     @endforeach
                                 </div>
                             </details>
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -189,7 +224,11 @@
     @endif
     @unless($locked)
     <div data-score-actions class="sticky bottom-0 flex flex-col gap-3 border-t border-slate-200 bg-white/95 px-4 py-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <p class="text-xs text-slate-500">Draf masih dapat diperbaiki. Setelah dikirim, nilai terkunci.</p>
+        @if($pbfSupervisor)
+            <p class="text-sm font-semibold text-cyan-900" aria-live="polite"><span data-pbf-count>{{ $summary['completed_criteria'] ?? 0 }}</span>/18 butir · Nilai sementara <output data-pbf-total>{{ number_format((float) ($score->raw_score ?? 0), 2) }}</output> / 100</p>
+        @else
+            <p class="text-xs text-slate-500">Draf masih dapat diperbaiki. Setelah dikirim, nilai terkunci.</p>
+        @endif
         <div class="flex flex-wrap gap-2">
             <button data-score-save formnovalidate class="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-700" @disabled($locked)>Simpan Draf</button>
             <button data-score-submit formaction="{{ route($routePrefix.'.pkpa-assessments.scores.submit', ['score' => $score] + ($backFilters ?? [])) }}" class="rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white" @disabled($locked)>Kirim & Kunci</button>

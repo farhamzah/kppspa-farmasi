@@ -141,6 +141,7 @@ class PkpaAssessmentController extends Controller
         $data = $request->validate([
             'score_version' => ['sometimes', 'required', 'integer', 'min:0'],
             'criteria' => ['nullable', 'array'], 'criteria.*' => ['nullable', 'integer', 'between:1,5'],
+            'criterion_notes' => ['nullable', 'array'], 'criterion_notes.*' => ['nullable', 'string', 'max:1000'],
             'raw_score' => ['nullable', 'numeric', 'min:0'],
             'overall_comments' => ['nullable', 'string', 'max:5000'],
             'strengths' => ['nullable', 'string', 'max:5000'], 'improvements' => ['nullable', 'string', 'max:5000'],

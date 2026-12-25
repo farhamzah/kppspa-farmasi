@@ -38,6 +38,10 @@ class PkpaApotekAssessmentService
         $sections = PkpaPreceptorAssessment::sectionsFor($score);
         $definitions = collect($sections)->flatMap(fn ($section) => $section['criteria']);
         $submitted = collect($data['criteria'] ?? []);
+        $pbfSupervisor = $key === 'PBF' && $assessorType === 'internal_supervisor';
+        if ($pbfSupervisor && ! $submitted->only($definitions->pluck('code')->all())->contains(fn ($value) => $value !== null)) {
+            throw ValidationException::withMessages(['criteria' => 'Isi minimal satu skor rubrik pembimbing PBF sebelum menyimpan draf.']);
+        }
         $attendance = $assessorType === 'field_supervisor' && PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun) === 'APT'
             ? $this->attendanceSummary($score)
             : null;
@@ -89,11 +93,15 @@ class PkpaApotekAssessmentService
             'format' => 'guide_assessment_rubric',
             'version' => $key === 'APT' ? PkpaApotekAssessment::VERSION : ($assessorType === 'field_supervisor' ? PkpaPreceptorAssessment::VERSION : PkpaSupervisorRubric::VERSION),
             'rubric_key' => $key,
-            'reference' => $assessorType === 'field_supervisor'
-                ? PkpaPreceptorAssessment::reference(PkpaPreceptorAssessment::keyFor($score->assessment->rotationRun))
-                : 'Panduan PKPA 2026, Lampiran '.PkpaSupervisorRubric::APPENDICES[$key].' - Pembimbing Dalam '.PkpaPreceptorAssessment::name($key),
+            'reference' => match (true) {
+                $assessorType === 'field_supervisor' => PkpaPreceptorAssessment::reference($key),
+                $pbfSupervisor => PkpaSupervisorRubric::PBF_REFERENCE,
+                default => 'Panduan PKPA 2026, Lampiran '.PkpaSupervisorRubric::APPENDICES[$key].' - Pembimbing Dalam '.PkpaPreceptorAssessment::name($key),
+            },
             'assessor_type' => $assessorType,
             'criteria' => $criterionScores->all(),
+            ...($pbfSupervisor ? ['criterion_notes' => collect($data['criterion_notes'] ?? [])
+                ->only($criterionScores->keys()->all())->filter(fn ($note) => filled($note))->all()] : []),
             'sections' => $sections,
             'attendance' => $attendance,
             'feedback' => [
