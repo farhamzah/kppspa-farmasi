@@ -52,6 +52,29 @@ class PkpaCompreExternalAssessmentTest extends TestCase
         return [$link, $token];
     }
 
+    public function test_invitation_drafts_can_be_created_from_existing_schedules_without_changing_scores(): void
+    {
+        [$link, $token] = $this->assignment();
+        $session = PkpaCompreSession::where('external_score_id', $link->scores()->sole()->id)->sole();
+        $session->update(['stage' => 'I', 'eligibility_snapshot' => []]);
+        $url = route('management.pkpa-compre.invitation-drafts.store');
+        $this->post($url, ['program_id' => $this->program->id])->assertRedirectToRoute('login');
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp'])
+            ->post($url, ['program_id' => $this->program->id])->assertRedirect();
+        $draft = \App\Models\PkpaCompreInvitationDraft::sole();
+        $this->assertSame('Mahasiswa Satu', $draft->schedule_snapshot['sessions'][0]['student']);
+        $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))
+            ->assertOk()->assertSee('Draf - belum diajukan')->assertSee('logo-ubp-karawang.png')
+            ->assertSee('Cetak / Simpan PDF')->assertDontSee($token);
+        $this->post($url, ['program_id' => $this->program->id])->assertRedirect();
+        $this->assertDatabaseCount('pkpa_compre_invitation_drafts', 1);
+        $this->assertSame($token, $link->fresh()->share_token);
+        $this->assertNull($link->scores()->sole()->total);
+        $session->update(['eligibility_snapshot' => ['verified_at' => now()->toIso8601String()]]);
+        $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))
+            ->assertOk()->assertSee('Jadwal tampil')->assertDontSee('Draf - belum diajukan');
+    }
+
     public function test_replacing_link_returns_to_examiner_even_when_previous_url_is_avatar(): void
     {
         [$link, $token] = $this->assignment();

@@ -11,6 +11,48 @@ use Illuminate\Validation\ValidationException;
 
 class PkpaCompreInvitationDraftService
 {
+    public function fromSchedules(int $programId, User $actor): int
+    {
+        return DB::transaction(function () use ($programId, $actor) {
+            \App\Models\PkpaProgram::whereKey($programId)->lockForUpdate()->firstOrFail();
+            $sessions = \App\Models\PkpaCompreSession::whereHas('enrollment', fn ($q) => $q->where('pkpa_program_id', $programId))
+                ->whereHas('externalScore.examinerLink', fn ($q) => $q->whereNull('revoked_at'))
+                ->with('externalScore.examinerLink')->orderBy('starts_at')->orderBy('id')->get();
+            $groups = $sessions->groupBy(function ($session) {
+                $link = $session->externalScore->examinerLink;
+                return hash('sha256', json_encode([$session->stage, $link->examiner_name, $link->institution]));
+            });
+            $created = 0;
+            foreach ($groups as $key => $items) {
+                $first = $items->first();
+                $link = $first->externalScore->examinerLink;
+                $draft = PkpaCompreInvitationDraft::firstOrCreate([
+                    'pkpa_program_id' => $programId, 'roster_code' => 'SAFA-JADWAL-'.$first->stage,
+                    'recipient_key' => $key,
+                ], [
+                    'recipient_name' => $link->examiner_name, 'created_by' => $actor->id,
+                    'schedule_snapshot' => [
+                        'sources' => ['Jadwal Sidang Komprehensif SAFA'],
+                        'stage' => $first->stage,
+                        'institution' => $link->institution,
+                        'location' => 'Sesuai ruang pada rincian jadwal',
+                        'sessions' => $items->map(fn ($session) => [
+                            'id' => $session->id,
+                            'date' => $session->starts_at->format('Y-m-d'),
+                            'start' => $session->starts_at->format('H:i'),
+                            'end' => $session->ends_at->format('H:i'),
+                            'room' => $session->roomLabel(),
+                            'student' => $session->externalScore->student_name_snapshot,
+                        ])->all(),
+                    ],
+                ]);
+                $created += (int) $draft->wasRecentlyCreated;
+            }
+
+            return $created;
+        });
+    }
+
     private const ROSTER_CODE = 'PKPA-2026-12-29-30';
 
     public function fromRoster(array $document, User $actor, bool $apply, PkpaCompreRosterImportService $roster): array

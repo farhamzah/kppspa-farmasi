@@ -27,7 +27,7 @@
 <body>
     <p class="toolbar">
         <a href="{{ route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $draft->pkpa_program_id] + request()->only('q')) }}">Kembali ke Surat Undangan Eksternal</a>
-        <button type="button" onclick="window.print()">Cetak Draf</button>
+        <button type="button" onclick="window.print()">Cetak / Simpan PDF</button>
     </p>
     <header>
         @include('management.pkpa-compre.letterhead')
@@ -43,7 +43,8 @@
         <dt>Perihal</dt><dd>Undangan Menguji Sidang Komprehensif PKPA</dd>
         <dt>Tanggal surat</dt><dd>[tanggal penerbitan]</dd>
     </dl>
-    <p>Sehubungan dengan pelaksanaan Sidang Komprehensif PKPA bagi mahasiswa Program Studi Pendidikan Profesi Apoteker, kami mengundang Bapak/Ibu sebagai penguji eksternal untuk wahana Apotek, PBF, dan Puskesmas dengan rincian berikut.</p>
+    <p>Dengan hormat,</p>
+    <p>Sehubungan dengan pelaksanaan Sidang Komprehensif PKPA Tahap {{ $draft->schedule_snapshot['stage'] ?? 'I' }} bagi mahasiswa Program Studi Pendidikan Profesi Apoteker, kami mengundang Bapak/Ibu sebagai penguji eksternal untuk wahana {{ \App\Support\PkpaComprePolicy::domainLabel($draft->schedule_snapshot['stage'] ?? 'I') }} dengan rincian berikut.</p>
     <p><strong>Tempat:</strong> {{ $draft->schedule_snapshot['location'] }}</p>
     <div class="table-wrap">
         <table>
@@ -54,7 +55,9 @@
                         <td>{{ \Illuminate\Support\Carbon::parse($session['date'])->locale('id')->translatedFormat('j M Y') }}</td>
                         <td>{{ $session['start'] }} - {{ $session['end'] }}</td>
                         <td>{{ $session['room'] }}</td>
-                        <td>{{ $session['student'] }}</td>
+                        <td>{{ $session['student'] }}
+                            @if(isset($session['id']))<div class="note">{{ $sessionStates[$session['id']] ?? 'Jadwal perlu diperiksa' }}</div>@endif
+                        </td>
                     </tr>
                 @endforeach
             </tbody>

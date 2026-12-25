@@ -186,6 +186,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('pkpa-kompre-laporan/{version}', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'downloadReport'])->middleware('throttle:pkpa-downloads')->name('pkpa-compre.report.download');
             Route::get('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'index'])->name('pkpa-compre.index');
             Route::get('pkpa-kompre-undangan-eksternal', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'index'])->name('pkpa-compre.invitation-drafts.index');
+            Route::post('pkpa-kompre-undangan-eksternal', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'store'])->name('pkpa-compre.invitation-drafts.store');
             Route::get('pkpa-kompre-undangan-eksternal/{draft}', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'show'])->name('pkpa-compre.invitation-drafts.show');
             Route::post('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'store'])->name('pkpa-compre.store');
             Route::get('pkpa-kompre-penguji/{link}', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'show'])->name('pkpa-compre.show');

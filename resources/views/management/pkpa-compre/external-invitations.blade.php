@@ -5,6 +5,17 @@
 <div class="space-y-4">
     <x-pkpa.evaluation-nav />
     <x-pkpa.compre-nav :program-id="$programId" />
+    @if(session('status'))<p role="status" class="border-l-4 border-cyan-700 bg-cyan-50 p-3 text-sm text-cyan-900">{{ session('status') }}</p>@endif
+    @if($errors->any())<p role="alert" class="text-red-700">{{ $errors->first() }}</p>@endif
+    <form method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.store') }}" class="flex flex-wrap items-end gap-3">
+        @csrf
+        <label class="text-sm font-semibold">Program
+            <select name="program_id" required class="si-input min-h-11">
+                @foreach($programs as $program)<option value="{{ $program->id }}" @selected($programId == $program->id)>{{ $program->code }}</option>@endforeach
+            </select>
+        </label>
+        <button class="min-h-11 rounded-md bg-cyan-700 px-4 font-semibold text-white">Buat Draf dari Jadwal</button>
+    </form>
     <section class="rounded-lg border border-slate-200 bg-white p-4 sm:p-6">
         <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2 class="text-lg font-bold">Draf Undangan Penguji</h2>
