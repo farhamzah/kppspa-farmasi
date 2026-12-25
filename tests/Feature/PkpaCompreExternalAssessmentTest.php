@@ -52,6 +52,29 @@ class PkpaCompreExternalAssessmentTest extends TestCase
         return [$link, $token];
     }
 
+    public function test_coordinator_can_copy_links_without_reissuing_or_changing_scores(): void
+    {
+        [$link, $token] = $this->assignment();
+        $this->assertSame($token, $link->fresh()->share_token);
+        $this->assertNotSame($token, $link->fresh()->getRawOriginal('share_token'));
+        $this->assertArrayNotHasKey('share_token', $link->toArray());
+        $before = $link->scores()->sole()->toArray();
+        $url = route('management.pkpa-compre.index', ['program_id' => $this->program->id]);
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp'])
+            ->get($url)->assertOk()->assertSee('Salin tautan')->assertSee('Salin pesan WA')
+            ->assertSee(route('pkpa-compre.external.open', $token));
+        $this->assertSame($before, $link->scores()->sole()->toArray());
+        $this->assertSame($token, $link->fresh()->share_token);
+        $link->update(['share_token' => null]);
+        $this->get($url)->assertOk()->assertSee('Tautan lama tidak tersimpan')->assertDontSee($token);
+        $replacement = app(PkpaCompreExternalService::class)->changeLink($link, $this->coordinator, 'Ganti untuk dibagikan', now()->addDays(8)->toDateTimeString());
+        $this->assertSame($replacement, $link->fresh()->share_token);
+        $this->get($url)->assertOk()->assertSee($replacement)->assertDontSee($token);
+        app(PkpaCompreExternalService::class)->changeLink($link, $this->coordinator, 'Cabut');
+        $this->assertNull($link->fresh()->shareUrl());
+        $this->get($url)->assertOk()->assertDontSee($replacement);
+    }
+
     private function assignmentData(): array
     {
         return ['pkpa_program_id' => $this->program->id, 'exam_label' => 'Komprehensif Tahap I', 'exam_date' => now()->addDay()->toDateString(),

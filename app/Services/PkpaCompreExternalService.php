@@ -27,7 +27,7 @@ class PkpaCompreExternalService
             $linkToken = Str::random(64);
             $link = PkpaCompreExaminerLink::create(collect($data)->only([
                 'pkpa_program_id', 'stage', 'exam_label', 'exam_date', 'examiner_name', 'institution', 'contact', 'expires_at',
-            ])->all() + ['token_hash' => hash('sha256', $linkToken), 'created_by' => $actor->id]);
+            ])->all() + ['token_hash' => hash('sha256', $linkToken), 'share_token' => $linkToken, 'created_by' => $actor->id]);
             foreach ($students as $student) {
                 $link->scores()->create([
                     'pkpa_enrollment_id' => $student->id,
@@ -131,7 +131,7 @@ class PkpaCompreExternalService
         return DB::transaction(function () use ($link, $actor, $reason, $expiresAt) {
             $link = PkpaCompreExaminerLink::whereKey($link->id)->lockForUpdate()->firstOrFail();
             $linkToken = $expiresAt ? Str::random(64) : null;
-            $link->update($linkToken ? ['token_hash' => hash('sha256', $linkToken), 'expires_at' => $expiresAt, 'revoked_at' => null] : ['revoked_at' => now()]);
+            $link->update($linkToken ? ['token_hash' => hash('sha256', $linkToken), 'share_token' => $linkToken, 'expires_at' => $expiresAt, 'revoked_at' => null] : ['revoked_at' => now(), 'share_token' => null]);
             $this->event($link, null, $linkToken ? 'link_replaced' : 'link_revoked', $actor, $reason, null, ['expires_at' => $link->expires_at->toIso8601String()]);
 
             return $linkToken;

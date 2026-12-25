@@ -14,7 +14,7 @@
         <section class="rounded-lg border border-amber-300 bg-amber-50 p-4">
             <label for="issued-link" class="text-sm font-bold">Tautan pribadi penguji</label>
             <div class="mt-2 flex flex-wrap gap-2"><input id="issued-link" readonly value="{{ session('issued_link') }}" class="min-h-11 min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 text-sm"><button type="button" id="copy-link" title="Salin tautan" class="rounded-lg bg-cyan-700 px-4 py-2 font-bold text-white">Salin</button></div>
-            <p class="mt-2 text-sm text-amber-900">Tautan hanya ditampilkan kali ini. Bagikan secara pribadi; pemegang tautan dapat menilai atas nama penguji.</p>
+            <p class="mt-2 text-sm text-amber-900">Tautan dapat disalin kembali dari tabel Penguji Eksternal. Bagikan secara pribadi; pemegang tautan dapat menilai atas nama penguji.</p>
         </section>
         <script>document.getElementById('copy-link').addEventListener('click', async function () { const input = document.getElementById('issued-link'); try { await navigator.clipboard.writeText(input.value); this.textContent = 'Tersalin'; } catch (_) { input.select(); } });</script>
     @endif

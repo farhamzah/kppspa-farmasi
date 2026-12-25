@@ -19,13 +19,30 @@
     </div>
     @if($errors->any())<div role="alert" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800">{{ $errors->first() }}</div>@endif
     <section class="min-w-0 rounded-lg border border-slate-200 bg-white p-4">
-        <h2 class="mb-3 text-lg font-bold">Penugasan Penguji</h2>
+        <h2 class="mb-3 text-lg font-bold">Tautan Penilaian Penguji Eksternal</h2>
+        <p id="copy-status" role="status" aria-live="polite" class="mb-3 text-sm font-semibold text-cyan-800"></p>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <thead class="bg-slate-100 text-slate-600"><tr><th class="p-3">Penguji / instansi</th><th class="p-3">Sidang</th><th class="p-3">Nilai final</th><th class="p-3">Akses</th><th class="p-3">Tindakan</th></tr></thead>
                 <tbody class="divide-y divide-slate-200">
                 @forelse($links as $link)
-                    <tr><td class="p-3"><strong>{{ $link->examiner_name }}</strong><div>{{ $link->institution }}</div></td><td class="p-3">{{ $link->exam_label }}<div>{{ $link->exam_date->format('d/m/Y') }}</div></td><td class="p-3">{{ $link->submitted_count }} / {{ $link->scores_count }}</td><td class="p-3">{{ $link->revoked_at ? 'Dicabut' : ($link->isAvailable() ? 'Aktif' : 'Kedaluwarsa') }}</td><td class="p-3"><a class="font-bold text-cyan-700 underline" href="{{ route('management.pkpa-compre.show', $link) }}">Kelola</a></td></tr>
+                    <tr>
+                        <td class="p-3"><strong>{{ $link->examiner_name }}</strong><div>{{ $link->institution }}</div></td>
+                        <td class="p-3">{{ $link->exam_label }}<div>{{ $link->exam_date->format('d/m/Y') }}</div></td>
+                        <td class="p-3">{{ $link->submitted_count }} / {{ $link->scores_count }} mahasiswa</td>
+                        <td class="p-3">{{ $link->revoked_at ? 'Dicabut' : ($link->isAvailable() ? ($link->scores_count > 0 && $link->submitted_count == $link->scores_count ? 'Selesai dinilai' : 'Aktif') : 'Kedaluwarsa') }}<div class="text-xs text-slate-500">Batas: {{ $link->expires_at->format('d/m/Y H:i') }} WIB</div></td>
+                        <td class="p-3">
+                            <div class="flex min-w-48 flex-wrap items-center gap-2">
+                                @if($link->shareUrl())
+                                    <button type="button" data-copy-text="{{ $link->shareUrl() }}" class="min-h-10 rounded-md border border-cyan-700 px-3 text-sm font-semibold text-cyan-800">Salin tautan</button>
+                                    <button type="button" data-copy-text="{{ $link->shareMessage() }}" class="min-h-10 rounded-md border border-slate-300 px-3 text-sm font-semibold">Salin pesan WA</button>
+                                @elseif($link->isAvailable())
+                                    <span class="text-xs text-amber-800">Tautan lama tidak tersimpan. Terbitkan ulang melalui Kelola bila diperlukan.</span>
+                                @endif
+                                <a class="font-bold text-cyan-700 underline" href="{{ route('management.pkpa-compre.show', $link) }}">Kelola</a>
+                            </div>
+                        </td>
+                    </tr>
                 @empty<tr><td colspan="5" class="p-5 text-slate-500">Belum ada penugasan penguji.</td></tr>@endforelse
                 </tbody>
             </table>
@@ -65,6 +82,25 @@
     </details>
 </div>
 <script>
+document.querySelectorAll('[data-copy-text]').forEach(button => button.addEventListener('click', async () => {
+    const status = document.getElementById('copy-status');
+    try {
+        await navigator.clipboard.writeText(button.dataset.copyText);
+        status.textContent = 'Tersalin. Bagikan secara pribadi kepada penguji yang bersangkutan.';
+    } catch (_) {
+        const field = document.createElement('textarea');
+        field.value = button.dataset.copyText;
+        field.setAttribute('aria-label', 'Teks untuk disalin secara manual');
+        field.className = 'my-3 w-full rounded-md border border-slate-300 p-3 text-sm';
+        field.readOnly = true;
+        document.getElementById('manual-copy')?.remove();
+        field.id = 'manual-copy';
+        status.after(field);
+        field.focus();
+        field.select();
+        status.textContent = 'Penyalinan otomatis tidak tersedia. Teks berikut sudah dipilih untuk disalin.';
+    }
+}));
 document.getElementById('student-search').addEventListener('input', function () {
     const query = this.value.toLocaleLowerCase();
     document.querySelectorAll('[data-student]').forEach(row => { row.hidden = !row.textContent.toLocaleLowerCase().includes(query); });
