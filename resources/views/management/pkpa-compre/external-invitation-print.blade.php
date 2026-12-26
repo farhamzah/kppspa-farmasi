@@ -47,7 +47,7 @@
     @if($errors->any())<p class="toolbar" role="alert">{{ $errors->first() }}</p>@endif
     @if($draft->authorized_at)
         <div class="toolbar"><strong>SUDAH DISAHKAN: {{ $draft->letter_number }}</strong></div>
-        <details class="toolbar">
+        <details class="toolbar" id="batalkan-pengesahan" open>
             <summary>Batalkan Pengesahan untuk Revisi</summary>
             <form method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.cancel', $draft) }}">
                 @csrf

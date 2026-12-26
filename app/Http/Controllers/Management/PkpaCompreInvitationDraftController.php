@@ -134,4 +134,29 @@ class PkpaCompreInvitationDraftController extends Controller
         return redirect()->route('management.pkpa-compre.invitation-drafts.show', $draft)
             ->with('status', 'Pengesahan dibatalkan. Periksa draf lalu sahkan kembali. QR surat lama tidak berlaku; tautan penilaian tetap berlaku.');
     }
+
+    public function cancelSelected(Request $request)
+    {
+        $data = $request->validate([
+            'program_id' => ['required', 'integer', 'exists:pkpa_programs,id'],
+            'draft_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'draft_ids.*' => ['required', 'integer', 'distinct'],
+            'reason' => ['required', 'string', 'min:5', 'max:1000'], 'confirm' => ['accepted'],
+        ]);
+        $count = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $data) {
+            $letters = PkpaCompreInvitationDraft::where('pkpa_program_id', $data['program_id'])
+                ->whereIn('id', $data['draft_ids'])->orderBy('id')->lockForUpdate()->get();
+            abort_unless($letters->count() === count($data['draft_ids']), 422, 'Pilihan surat tidak cocok dengan program.');
+            $count = 0;
+            foreach ($letters as $letter) {
+                if ($letter->authorized_at) {
+                    $this->cancelAuthorization($request, $letter);
+                    $count++;
+                }
+            }
+            return $count;
+        });
+        return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id']])
+            ->with('status', $count.' pengesahan dibatalkan. Periksa draf lalu sahkan kembali. Jadwal, nilai, dan tautan penilaian tidak berubah.');
+    }
 }

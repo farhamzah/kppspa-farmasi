@@ -157,6 +157,21 @@ class PkpaCompreInvitationDraftTest extends TestCase
         $this->post($url, $payload)->assertRedirect();
         $this->assertSame($codes, PkpaCompreInvitationDraft::orderBy('id')->pluck('verification_code')->all());
         $this->assertNull($drafts->last()->fresh()->authorized_at);
+        $cancelUrl = route('management.pkpa-compre.invitation-drafts.cancel-selected');
+        $cancel = $payload + ['reason' => 'Perbaikan tata letak'];
+        $this->actingAs($this->user('mahasiswa'))->withSession(['active_role' => 'mahasiswa'])
+            ->post($cancelUrl, $cancel)->assertForbidden();
+        $this->actingAs($actor)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post($cancelUrl, array_diff_key($cancel, ['reason' => true]))->assertSessionHasErrors('reason');
+        $this->post($cancelUrl, array_replace($cancel, ['draft_ids' => $drafts->pluck('id')->all()]))->assertStatus(422);
+        $this->assertSame(2, PkpaCompreInvitationDraft::whereNotNull('authorized_at')->count());
+        $this->post($cancelUrl, $cancel)->assertRedirect();
+        $this->assertSame(0, PkpaCompreInvitationDraft::whereNotNull('authorized_at')->count());
+        $this->post($cancelUrl, $cancel)->assertRedirect();
+        foreach ($drafts->take(2) as $draft) {
+            $this->assertCount(1, $draft->fresh()->authorization_history);
+        }
+        $this->assertNull($drafts->last()->fresh()->authorization_history);
     }
 
     protected function inspectDrafts(iterable $drafts): void {}

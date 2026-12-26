@@ -37,12 +37,23 @@
             <button id="authorize-batch" disabled class="min-h-11 rounded-md bg-cyan-700 px-4 font-semibold text-white disabled:opacity-50">Sahkan Terpilih (0)</button>
         </form>
         <ul class="divide-y divide-slate-200 border-y border-slate-200">
+            <li class="py-3">
+                <form id="cancel-selected" method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.cancel-selected') }}" class="flex flex-wrap items-center gap-3">
+                    @csrf
+                    <input type="hidden" name="program_id" value="{{ $programId }}">
+                    <label class="text-sm"><input id="select-cancellations" type="checkbox"> Pilih semua surat disahkan di halaman ini</label>
+                    <label class="text-sm">Alasan pembatalan <input name="reason" required minlength="5" maxlength="1000" class="rounded-md border border-slate-300 p-2" value="Perbaikan jabatan dan tata letak pengesahan"></label>
+                    <label class="text-sm"><input type="checkbox" name="confirm" value="1" required> Nonaktifkan QR validasi surat terpilih</label>
+                    <button id="cancel-batch" disabled class="min-h-11 rounded-md border border-rose-300 px-4 font-semibold text-rose-800 disabled:opacity-50">Batalkan Terpilih (0)</button>
+                </form>
+            </li>
             @forelse($drafts as $draft)
                 @php($sessions = collect($draft->schedule_snapshot['sessions']))
                 <li class="flex flex-col items-start justify-between gap-3 py-3 sm:flex-row sm:items-center">
                     <div>
                         <p class="font-semibold">
                             @unless($draft->authorized_at)<input type="checkbox" form="authorize-selected" name="draft_ids[]" value="{{ $draft->id }}" data-letter-choice aria-label="Pilih surat {{ $draft->recipient_name }}">@endunless
+                            @if($draft->authorized_at)<input type="checkbox" form="cancel-selected" name="draft_ids[]" value="{{ $draft->id }}" data-cancel-choice aria-label="Pilih pembatalan surat {{ $draft->recipient_name }}">@endif
                             {{ $draft->recipient_name }}
                         </p>
                         <p class="text-sm text-slate-600">
@@ -53,6 +64,9 @@
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">{{ $draft->authorized_at ? 'Disahkan' : 'Belum disahkan' }}</span>
                         <a class="rounded-md border border-cyan-700 px-3 py-2 text-sm font-semibold text-cyan-800" href="{{ route('management.pkpa-compre.invitation-drafts.show', ['draft' => $draft, 'q' => $search ?: null]) }}">{{ $draft->authorized_at ? 'Buka Surat' : 'Pratinjau & Sahkan' }}</a>
+                        @if($draft->authorized_at)
+                            <a class="rounded-md border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-800" href="{{ route('management.pkpa-compre.invitation-drafts.show', $draft) }}#batalkan-pengesahan">Batalkan untuk Revisi</a>
+                        @endif
                     </div>
                 </li>
             @empty
@@ -64,6 +78,23 @@
 </div>
 <script>
 const letterChoices = [...document.querySelectorAll('[data-letter-choice]')];
+const cancelChoices = [...document.querySelectorAll('[data-cancel-choice]')];
+const cancelAll = document.getElementById('select-cancellations');
+function updateCancellations() {
+    const count = cancelChoices.filter(input => input.checked).length;
+    const button = document.getElementById('cancel-batch');
+    button.disabled = count === 0;
+    button.textContent = 'Batalkan Terpilih (' + count + ')';
+    cancelAll.disabled = cancelChoices.length === 0;
+    cancelAll.checked = count > 0 && count === cancelChoices.length;
+    cancelAll.indeterminate = count > 0 && count < cancelChoices.length;
+}
+cancelAll.addEventListener('change', () => { cancelChoices.forEach(input => input.checked = cancelAll.checked); updateCancellations(); });
+cancelChoices.forEach(input => input.addEventListener('change', updateCancellations));
+document.getElementById('cancel-selected').addEventListener('submit', event => {
+    if (!confirm('Batalkan pengesahan surat terpilih? QR validasi surat lama tidak berlaku. Jadwal, nilai, dan tautan penilaian tetap.')) event.preventDefault();
+});
+updateCancellations();
 const letterAll = document.getElementById('select-letters');
 const updateLetters = () => {
     const count = letterChoices.filter(input => input.checked).length;
