@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Draf Undangan Sidang Komprehensif PKPA</title>
+    <title>DRAF-Undangan-Internal-{{ \Illuminate\Support\Str::slug($session->internalScores->pluck('assessor_name_snapshot')->unique()->implode('-')) }}-Sesi-{{ $session->id }}</title>
     <style>
         body { color: #111; font: 12pt/1.36 "Times New Roman", Georgia, serif; margin: 1.5rem auto; max-width: 43rem; padding: 0 1rem; }
         header { text-align: center; margin-bottom: 1rem; }
@@ -16,7 +16,12 @@
         .signature-placeholder { height: 30mm; }
         .note { color: #414a57; font-size: 9pt; }
         .toolbar { display: flex; flex-wrap: wrap; gap: .75rem; }
-        @media print { .toolbar { display: none; } body { margin: 0; } }
+        @page { size: A4 portrait; margin: 12mm 14mm; }
+        @media print {
+            .toolbar { display: none; } body { margin: 0; padding: 0; max-width: none; font-size: 10pt; line-height: 1.2; }
+            body > p { margin: 6px 0; } dl { gap: 3px 10px; margin: 8px 0; }
+            .signature-pair { margin: 10px 0; } .signature-placeholder { height: 25mm; }
+        }
     </style>
 </head>
 <body>

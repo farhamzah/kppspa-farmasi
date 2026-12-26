@@ -105,6 +105,8 @@ class PkpaCompreInvitationDraftTest extends TestCase
         $this->assertSame($code, $draft->fresh()->verification_code);
         $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))->assertOk()
             ->assertSee($number)->assertSee('22 Desember 2026')->assertSee('QR Validasi Surat')
+            ->assertSee('<title>Undangan-Penguji-penguji-contoh-'.\Illuminate\Support\Str::slug(str_replace('/', '-', $number)).'</title>', false)
+            ->assertSee('size: A4 portrait', false)
             ->assertDontSee('DRAF / BELUM DISAHKAN');
         auth()->logout();
         $this->get(route('pkpa-compre.invitation.verify', $code))->assertOk()

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Draf Undangan Penguji Eksternal</title>
+    <title>{{ ($draft->authorized_at ? 'Undangan-Penguji-' : 'DRAF-Undangan-Penguji-').\Illuminate\Support\Str::slug($draft->recipient_name).'-'.\Illuminate\Support\Str::slug(str_replace('/', '-', $draft->letter_number ?? 'belum-bernomor')) }}</title>
     <meta name="referrer" content="no-referrer">
     @vite('resources/js/compre-invitation.js')
     <style>
@@ -34,7 +34,27 @@
         .private-note { font: 700 9pt/1.4 Arial, sans-serif; }
         @media (max-width: 480px) { .assessment-access { flex-direction: column; align-items: flex-start; } }
         .signature-space small { display: block; margin-top: 36px; }
-        @media print { .toolbar { display: none; } body { margin: 0; padding: 0; } tr { break-inside: avoid; } }
+        .assessment-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+        @page { size: A4 portrait; margin: 12mm 14mm; }
+        @media print {
+            .toolbar { display: none !important; }
+            body { margin: 0; padding: 0; max-width: none; font-size: 10pt; line-height: 1.2; }
+            body > p { margin: 6px 0; }
+            .letter-title { margin: 8px 0; }
+            .letter-address { margin-bottom: 7px; row-gap: 2px; }
+            .table-wrap { overflow: visible; }
+            th, td { padding: 4px 5px; font-size: 9pt; }
+            tr { break-inside: avoid; }
+            .assessment-access { padding: 5px; margin: 6px 0; gap: 6px; }
+            .assessment-access img { width: 27mm; height: 27mm; }
+            .assessment-copy p { margin: 3px 0; }
+            .assessment-url { display: none; }
+            .note, .private-note { font-size: 7.5pt; line-height: 1.2; }
+            .signature-pair { margin: 9px 0; gap: 18px; }
+            .signature-pair img { width: 25mm; height: 25mm; }
+            .signature-pair p { margin: 2px 0; }
+            .signature-role { min-height: 2.5em; }
+        }
     </style>
 </head>
 <body>
@@ -99,6 +119,7 @@
         </table>
     </div>
     <p>Demikian surat undangan ini kami sampaikan. Atas perhatian dan kesediaan Bapak/Ibu, kami ucapkan terima kasih.</p>
+    <div class="assessment-list">
     @forelse($assessmentLinks as $assessmentLink)
         <section class="assessment-access">
             <div>
@@ -116,6 +137,7 @@
     @empty
         <p class="note">Tautan penilaian belum tersedia untuk surat ini. Koordinator perlu memeriksa penugasan dan tautan aktif penguji sebelum membagikan undangan.</p>
     @endforelse
+    </div>
     @if(!$draft->authorized_at || isset($draft->authorization_snapshot['head_of_program']))
         <div class="signature-pair">
             @foreach(['head_of_program' => ['Ketua Program Studi Profesi Apoteker', 'apt. Andi Nurzakiah Amal, M.Farm.'], 'dean' => ['Dekan Fakultas Farmasi', 'Dr. apt. Anggun Hari Kusumawati, S.Farm., M.Si.']] as $role => [$label, $name])
