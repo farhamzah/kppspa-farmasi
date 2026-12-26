@@ -14,7 +14,7 @@
             @if($score->linkedSession)
                 <p class="text-sm text-slate-600">{{ \App\Support\PkpaComprePolicy::coverage($score->linkedSession, $score->linkedSession->external_domain) }} / {{ $score->linkedSession->starts_at->format('H:i') }} - {{ $score->linkedSession->ends_at->format('H:i') }} WIB<br>{{ $score->linkedSession->roomLabel() }}</p>
             @endif
-            <a href="{{ route('pkpa-compre.external.score', $score) }}" class="inline-flex min-h-11 items-center justify-center rounded-lg {{ $score->status === 'submitted' ? 'border border-slate-300 text-slate-700' : 'bg-cyan-700 text-white' }} px-5 py-2 text-sm font-bold">{{ $score->status === 'submitted' ? 'Lihat Nilai' : ($score->status === 'correction' ? 'Koreksi Nilai' : 'Isi Nilai') }}</a>
+            <a href="{{ route('pkpa-compre.external.score', $score) }}" class="inline-flex min-h-11 items-center justify-center rounded-lg {{ $score->status === 'submitted' ? 'border border-slate-300 text-slate-700' : 'bg-cyan-700 text-white' }} px-5 py-2 text-sm font-bold">Portofolio dan Nilai</a>
         </article>
     @empty
         <p class="py-4 text-sm text-slate-600">Belum ada jadwal yang terverifikasi.</p>

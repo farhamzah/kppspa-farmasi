@@ -160,7 +160,7 @@ class PkpaCompreExternalAssessmentTest extends TestCase
         [$link, $token] = $this->assignment();
         PkpaEnrollment::create(['pkpa_program_id' => $this->program->id, 'core_user_id' => 'OTHER', 'student_name_snapshot' => 'Tidak Ditugaskan', 'status' => 'active']);
         $this->enter($token);
-        $this->get(route('pkpa-compre.external.index'))->assertOk()->assertSee('Mahasiswa Satu')->assertDontSee('Tidak Ditugaskan')
+        $this->get(route('pkpa-compre.external.index'))->assertOk()->assertSee('Mahasiswa Satu')->assertDontSee('Tidak Ditugaskan')->assertSee('Portofolio dan Nilai')
             ->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
         $this->get(route('pkpa-compre.external.score', $link->scores()->first()))->assertOk()->assertSee('Kirim Nilai Final');
     }
