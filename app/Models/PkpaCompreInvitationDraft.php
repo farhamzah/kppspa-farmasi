@@ -10,6 +10,6 @@ class PkpaCompreInvitationDraft extends Model
 
     protected function casts(): array
     {
-        return ['schedule_snapshot' => 'array', 'authorization_snapshot' => 'array', 'issued_on' => 'date', 'authorized_at' => 'datetime'];
+        return ['schedule_snapshot' => 'array', 'authorization_snapshot' => 'array', 'authorization_history' => 'array', 'issued_on' => 'date', 'authorized_at' => 'datetime'];
     }
 }

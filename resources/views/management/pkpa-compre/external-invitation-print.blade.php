@@ -22,6 +22,11 @@
         .note { color: #414a57; font-size: 9pt; }
         .signature-space { width: min(100%, 16rem); margin: 18px 0 8px auto; break-inside: avoid; }
         .signature-space p { margin: 0; }
+        .signature-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin: 24px 0; break-inside: avoid; }
+        .signature-pair section { min-width: 0; text-align: center; }
+        .signature-pair p { margin: 4px 0; }
+        .signature-pair img { width: 30mm; height: 30mm; }
+        .signature-role { min-height: 3em; }
         .assessment-access { break-inside: avoid; border: 1px solid #aab8c1; padding: 12px; margin: 14px 0; display: flex; gap: 16px; align-items: center; }
         .assessment-access img { width: 38mm; height: 38mm; }
         .assessment-copy { min-width: 0; flex: 1; }
@@ -38,6 +43,20 @@
         <button type="button" data-print-invitation disabled onclick="window.print()">Cetak / Simpan PDF</button>
         <noscript>Aktifkan JavaScript untuk QR. Tautan teks tetap dapat dipakai; cetak melalui menu browser.</noscript>
     </p>
+    @if(session('status'))<p class="toolbar" role="status">{{ session('status') }}</p>@endif
+    @if($errors->any())<p class="toolbar" role="alert">{{ $errors->first() }}</p>@endif
+    @if($draft->authorized_at)
+        <div class="toolbar"><strong>SUDAH DISAHKAN: {{ $draft->letter_number }}</strong></div>
+        <details class="toolbar">
+            <summary>Batalkan Pengesahan untuk Revisi</summary>
+            <form method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.cancel', $draft) }}">
+                @csrf
+                <label>Alasan pembatalan <input name="reason" required minlength="5" maxlength="1000" value="Perbaikan jabatan dan tata letak pengesahan"></label>
+                <label><input type="checkbox" name="confirm" value="1" required> Batalkan surat ini dan nonaktifkan QR validasi lamanya.</label>
+                <button type="submit">Batalkan Pengesahan</button>
+            </form>
+        </details>
+    @endif
     @unless($draft->authorized_at)
         <form class="toolbar" method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.authorize', $draft) }}">
             @csrf
@@ -97,6 +116,22 @@
     @empty
         <p class="note">Tautan penilaian belum tersedia untuk surat ini. Koordinator perlu memeriksa penugasan dan tautan aktif penguji sebelum membagikan undangan.</p>
     @endforelse
+    @if(!$draft->authorized_at || isset($draft->authorization_snapshot['head_of_program']))
+        <div class="signature-pair">
+            @foreach(['head_of_program' => ['Ketua Program Studi Pendidikan Profesi Apoteker', 'apt. Andi Nurzakiah Amal, M.Farm.'], 'dean' => ['Dekan Fakultas Farmasi', 'Dr. apt. Anggun Hari Kusumawati, S.Farm., M.Si.']] as $role => [$label, $name])
+                <section>
+                    <p class="signature-role">{{ $label }},</p>
+                    @if($draft->authorized_at)
+                        <img hidden data-assessment-qr="{{ route('pkpa-compre.invitation.verify', ['code' => $draft->verification_code, 'signer' => $role]) }}" data-qr-label="QR Validasi Surat - {{ $label }}" alt="QR validasi {{ $label }}">
+                        <p class="note">Menyiapkan QR validasi...</p>
+                    @else
+                        <p style="height:30mm" class="note">[QR setelah pengesahan]</p>
+                    @endif
+                    <p><strong>{{ $draft->authorization_snapshot[$role] ?? $name }}</strong></p>
+                </section>
+            @endforeach
+        </div>
+    @else
     <div class="signature-space">
         @if($draft->authorized_at)
             <p>Koordinator PKPA,</p>
@@ -111,6 +146,12 @@
             <small>[Menunggu pengesahan]</small>
         @endif
     </div>
+    @endif
+    @if(count($draft->authorization_history ?? []))
+        <details class="toolbar"><summary>Riwayat pembatalan ({{ count($draft->authorization_history) }})</summary>
+            @foreach($draft->authorization_history as $entry)<p>{{ $entry['letter_number'] }}: {{ $entry['reason'] }} ({{ $entry['cancelled_at'] }})</p>@endforeach
+        </details>
+    @endif
     <p class="note">Acuan jadwal: {{ implode(' dan ', $draft->schedule_snapshot['sources']) }}.
         @if($draft->authorized_at)
             Diterbitkan melalui pengelola Koordinator PKPA. Pengesahan tercatat {{ $draft->authorized_at->format('d/m/Y H:i') }} WIB. QR validasi bukan tanda tangan elektronik tersertifikasi.

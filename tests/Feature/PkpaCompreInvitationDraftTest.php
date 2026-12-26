@@ -110,6 +110,26 @@ class PkpaCompreInvitationDraftTest extends TestCase
         $this->get(route('pkpa-compre.invitation.verify', $code))->assertOk()
             ->assertSee($number)->assertDontSee('Mahasiswa Privat')->assertDontSee('data-assessment-qr');
         $this->get(route('pkpa-compre.invitation.verify', (string) \Illuminate\Support\Str::uuid()))->assertNotFound();
+        $cancelUrl = route('management.pkpa-compre.invitation-drafts.cancel', $draft);
+        $this->actingAs($this->user('mahasiswa'))->withSession(['active_role' => 'mahasiswa'])
+            ->post($cancelUrl, ['reason' => 'Perbaikan jabatan', 'confirm' => 1])->assertForbidden();
+        $this->actingAs($actor)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post($cancelUrl, ['confirm' => 1])->assertSessionHasErrors('reason');
+        $snapshot = $draft->schedule_snapshot;
+        $this->post($cancelUrl, ['reason' => 'Perbaikan jabatan', 'confirm' => 1])->assertRedirect();
+        $draft->refresh();
+        $this->assertNull($draft->authorized_at);
+        $this->assertSame($snapshot, $draft->schedule_snapshot);
+        $this->assertSame($code, $draft->authorization_history[$code]['verification_code']);
+        $this->get(route('pkpa-compre.invitation.verify', $code))->assertStatus(410);
+        $this->post($url, ['confirm' => 1])->assertRedirect();
+        $draft->refresh();
+        $this->assertStringEndsWith('/R1', $draft->letter_number);
+        $this->assertNotSame($code, $draft->verification_code);
+        $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))->assertOk()
+            ->assertSee('Ketua Program Studi Pendidikan Profesi Apoteker')->assertSee('signer=head_of_program', false)
+            ->assertSee('signer=dean', false)->assertSee('SUDAH DISAHKAN');
+        $this->get(route('pkpa-compre.invitation.verify', $code))->assertStatus(410);
     }
 
     public function test_bulk_authorization_is_scoped_and_preserves_issued_letters(): void

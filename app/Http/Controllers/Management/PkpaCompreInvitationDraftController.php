@@ -58,13 +58,13 @@ class PkpaCompreInvitationDraftController extends Controller
             }
             abort_unless(count($letter->schedule_snapshot['sessions'] ?? []) > 0, 422, 'Jadwal surat kosong.');
             $letter->forceFill([
-                'letter_number' => sprintf('%04d/UND-PKPA/FF-UBP/XII/2026', $letter->id),
+                'letter_number' => sprintf('%04d/UND-PKPA/FF-UBP/XII/2026', $letter->id).(count($letter->authorization_history ?? []) ? '/R'.count($letter->authorization_history) : ''),
                 'issued_on' => '2026-12-22',
                 'authorized_at' => now(),
                 'authorized_by' => $request->user()->id,
                 'verification_code' => (string) \Illuminate\Support\Str::uuid(),
                 'authorization_snapshot' => [
-                    'coordinator' => 'apt. Andi Nurzakiah Amal, M.Farm.',
+                    'head_of_program' => 'apt. Andi Nurzakiah Amal, M.Farm.',
                     'dean' => 'Dr. apt. Anggun Hari Kusumawati, S.Farm., M.Si.',
                     'actor' => $request->user()->name,
                     'method' => 'Penerbitan langsung oleh pengelola Koordinator PKPA',
@@ -77,6 +77,10 @@ class PkpaCompreInvitationDraftController extends Controller
 
     public function verifyLetter(string $code): Response
     {
+        if (PkpaCompreInvitationDraft::whereNotNull('authorization_history->'.$code)->exists()) {
+            return response('Pengesahan surat ini telah dibatalkan. Gunakan surat revisi terbaru dari pengelola PKPA.', 410)
+                ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+        }
         $letter = PkpaCompreInvitationDraft::where('verification_code', $code)->whereNotNull('authorized_at')->firstOrFail();
 
         return response()->view('management.pkpa-compre.invitation-verification', compact('letter'))
@@ -108,5 +112,26 @@ class PkpaCompreInvitationDraftController extends Controller
 
         return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id']])
             ->with('status', $count.' surat disahkan. Surat yang sudah disahkan tidak diubah. Tidak ada pesan yang dikirim.');
+    }
+
+    public function cancelAuthorization(Request $request, PkpaCompreInvitationDraft $draft)
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1000'], 'confirm' => ['accepted']]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($draft, $request, $data) {
+            $letter = PkpaCompreInvitationDraft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
+            if (! $letter->authorized_at) return;
+            $history = $letter->authorization_history ?? [];
+            $history[$letter->verification_code] = [
+                'letter_number' => $letter->letter_number, 'verification_code' => $letter->verification_code,
+                'issued_on' => $letter->issued_on->toDateString(), 'authorized_at' => $letter->authorized_at->toIso8601String(),
+                'authorized_by' => $letter->authorized_by, 'authorization_snapshot' => $letter->authorization_snapshot,
+                'cancelled_at' => now()->toIso8601String(), 'cancelled_by' => $request->user()->id, 'reason' => $data['reason'],
+            ];
+            $letter->forceFill(['authorization_history' => $history, 'letter_number' => null, 'verification_code' => null,
+                'issued_on' => null, 'authorized_at' => null, 'authorized_by' => null, 'authorization_snapshot' => null])->save();
+        });
+
+        return redirect()->route('management.pkpa-compre.invitation-drafts.show', $draft)
+            ->with('status', 'Pengesahan dibatalkan. Periksa draf lalu sahkan kembali. QR surat lama tidak berlaku; tautan penilaian tetap berlaku.');
     }
 }

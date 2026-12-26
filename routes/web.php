@@ -191,6 +191,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('pkpa-kompre-undangan-eksternal', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'store'])->name('pkpa-compre.invitation-drafts.store');
             Route::post('pkpa-kompre-undangan-eksternal/sahkan-terpilih', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'authorizeSelected'])->name('pkpa-compre.invitation-drafts.authorize-selected');
             Route::post('pkpa-kompre-undangan-eksternal/{draft}/sahkan', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'authorizeLetter'])->name('pkpa-compre.invitation-drafts.authorize');
+            Route::post('pkpa-kompre-undangan-eksternal/{draft}/batalkan', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'cancelAuthorization'])->name('pkpa-compre.invitation-drafts.cancel');
             Route::get('pkpa-kompre-undangan-eksternal/{draft}', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'show'])->name('pkpa-compre.invitation-drafts.show');
             Route::post('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'store'])->name('pkpa-compre.store');
             Route::get('pkpa-kompre-penguji/{link}', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'show'])->name('pkpa-compre.show');
