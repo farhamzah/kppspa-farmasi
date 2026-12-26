@@ -196,6 +196,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('pkpa-kompre-undangan-eksternal/{draft}', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'show'])->name('pkpa-compre.invitation-drafts.show');
             Route::post('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'store'])->name('pkpa-compre.store');
             Route::get('pkpa-kompre-penguji/{link}', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'show'])->name('pkpa-compre.show');
+            Route::post('pkpa-kompre-penguji/kelola-terpilih', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'manageSelected'])->name('pkpa-compre.manage-selected');
             Route::post('pkpa-kompre-penguji/{link}/revoke', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'revoke'])->name('pkpa-compre.revoke');
             Route::post('pkpa-kompre-penguji/{link}/replace', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'replace'])->name('pkpa-compre.replace');
             Route::post('pkpa-kompre-nilai/{score}/reopen', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'reopen'])->name('pkpa-compre.reopen');

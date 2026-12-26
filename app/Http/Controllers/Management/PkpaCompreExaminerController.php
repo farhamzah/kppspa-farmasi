@@ -80,4 +80,27 @@ class PkpaCompreExaminerController extends Controller
 
         return back()->with('status', 'Penilaian dibuka untuk koreksi oleh penguji.');
     }
+
+    public function manageSelected(Request $request, PkpaCompreExternalService $service)
+    {
+        $data = $request->validate([
+            'program_id' => ['required', 'integer', 'exists:pkpa_programs,id'],
+            'link_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'link_ids.*' => ['required', 'integer', 'distinct'],
+            'action' => ['required', 'in:replace,revoke'],
+            'reason' => ['required', 'string', 'max:1500'], 'confirm' => ['accepted'],
+            'expires_at' => ['exclude_unless:action,replace', 'required', 'date', 'after:now', 'before:'.now()->addDays(90)->toDateString()],
+        ]);
+        $count = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $request, $service) {
+            $links = PkpaCompreExaminerLink::where('pkpa_program_id', $data['program_id'])
+                ->whereIn('id', $data['link_ids'])->orderBy('id')->lockForUpdate()->get();
+            abort_unless($links->count() === count($data['link_ids']), 422, 'Pilihan tautan tidak cocok dengan program.');
+            foreach ($links as $link) {
+                $service->changeLink($link, $request->user(), $data['reason'], $data['action'] === 'replace' ? $data['expires_at'] : null);
+            }
+            return $links->count();
+        });
+        return redirect()->route('management.pkpa-compre.index', ['program_id' => $data['program_id']])
+            ->with('status', $count.' tautan '.($data['action'] === 'replace' ? 'diganti. Bagikan tautan baru dan unduh ulang PDF undangan yang memuat tautan lama.' : 'dicabut.').' Nilai dan penugasan tetap tersimpan. Tidak ada pesan dikirim.');
+    }
 }

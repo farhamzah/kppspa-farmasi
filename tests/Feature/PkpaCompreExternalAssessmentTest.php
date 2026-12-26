@@ -306,6 +306,32 @@ class PkpaCompreExternalAssessmentTest extends TestCase
         $this->get(route('pkpa-compre.external.index'))->assertStatus(410);
     }
 
+    public function test_bulk_link_management_is_scoped_and_preserves_scores(): void
+    {
+        [$one, $token] = $this->assignment();
+        [$two] = $this->assignment();
+        $before = $one->scores()->sole()->toArray();
+        $url = route('management.pkpa-compre.manage-selected');
+        $data = ['program_id' => $this->program->id, 'link_ids' => [$one->id, $two->id],
+            'action' => 'replace', 'reason' => 'Penggantian kolektif', 'confirm' => 1,
+            'expires_at' => now()->addDays(2)->toDateTimeString()];
+        $this->post($url, $data)->assertRedirectToRoute('login');
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post($url, array_diff_key($data, ['confirm' => 1]))->assertSessionHasErrors('confirm');
+        $other = PkpaProgram::create(['code' => 'OTHER', 'name' => 'Other']);
+        $this->post($url, array_replace($data, ['program_id' => $other->id]))->assertStatus(422);
+        $this->assertSame(hash('sha256', $token), $one->fresh()->token_hash);
+        $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirectToRoute('management.pkpa-compre.index', ['program_id' => $this->program->id]);
+        $this->assertNotSame(hash('sha256', $token), $one->fresh()->token_hash);
+        $this->assertNotNull($two->fresh()->shareUrl());
+        $this->assertSame($before, $one->scores()->sole()->toArray());
+        $this->post($url, array_replace($data, ['action' => 'revoke', 'expires_at' => '']))->assertSessionHasNoErrors();
+        $this->assertNotNull($one->fresh()->revoked_at);
+        $this->assertNotNull($two->fresh()->revoked_at);
+        $this->assertSame($before, $one->scores()->sole()->toArray());
+        $this->assertDatabaseCount('pkpa_compre_sessions', 2);
+    }
+
     public function test_coordinator_can_replace_and_revoke_links_without_erasing_scores(): void
     {
         [$link, $token] = $this->assignment();
