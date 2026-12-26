@@ -126,7 +126,7 @@ class PkpaCompreInvitationDraftTest extends TestCase
         $this->get(route('pkpa-compre.invitation.verify', $code))->assertStatus(410);
         $this->post($url, ['confirm' => 1])->assertRedirect();
         $draft->refresh();
-        $this->assertStringEndsWith('/R1', $draft->letter_number);
+        $this->assertSame($number, $draft->letter_number);
         $this->assertNotSame($code, $draft->verification_code);
         $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))->assertOk()
             ->assertSee('Ketua Program Studi Profesi Apoteker')->assertSee('signer=head_of_program', false)
@@ -177,6 +177,14 @@ class PkpaCompreInvitationDraftTest extends TestCase
     }
 
     protected function inspectDrafts(iterable $drafts): void {}
+
+    public function test_legacy_revision_suffix_is_hidden_without_changing_stored_number(): void
+    {
+        $draft = new PkpaCompreInvitationDraft();
+        $draft->setRawAttributes(['letter_number' => '0005/UND-PKPA/FF-UBP/XII/2026/R4'], true);
+        $this->assertSame('0005/UND-PKPA/FF-UBP/XII/2026', $draft->letter_number);
+        $this->assertSame('0005/UND-PKPA/FF-UBP/XII/2026/R4', $draft->getRawOriginal('letter_number'));
+    }
 
     private function user(string $role): User
     {

@@ -58,7 +58,7 @@ class PkpaCompreInvitationDraftController extends Controller
             }
             abort_unless(count($letter->schedule_snapshot['sessions'] ?? []) > 0, 422, 'Jadwal surat kosong.');
             $letter->forceFill([
-                'letter_number' => sprintf('%04d/UND-PKPA/FF-UBP/XII/2026', $letter->id).(count($letter->authorization_history ?? []) ? '/R'.count($letter->authorization_history) : ''),
+                'letter_number' => sprintf('%04d/UND-PKPA/FF-UBP/XII/2026', $letter->id),
                 'issued_on' => '2026-12-22',
                 'authorized_at' => now(),
                 'authorized_by' => $request->user()->id,
@@ -122,7 +122,7 @@ class PkpaCompreInvitationDraftController extends Controller
             if (! $letter->authorized_at) return;
             $history = $letter->authorization_history ?? [];
             $history[$letter->verification_code] = [
-                'letter_number' => $letter->letter_number, 'verification_code' => $letter->verification_code,
+                'letter_number' => $letter->getRawOriginal('letter_number'), 'verification_code' => $letter->verification_code,
                 'issued_on' => $letter->issued_on->toDateString(), 'authorized_at' => $letter->authorized_at->toIso8601String(),
                 'authorized_by' => $letter->authorized_by, 'authorization_snapshot' => $letter->authorization_snapshot,
                 'cancelled_at' => now()->toIso8601String(), 'cancelled_by' => $request->user()->id, 'reason' => $data['reason'],
