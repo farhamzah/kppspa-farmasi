@@ -65,7 +65,8 @@ class PkpaCompreExternalAssessmentTest extends TestCase
         $this->assertSame('Mahasiswa Satu', $draft->schedule_snapshot['sessions'][0]['student']);
         $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))
             ->assertOk()->assertSee('Draf - belum diajukan')->assertSee('logo-ubp-karawang.png')
-            ->assertSee('Cetak / Simpan PDF')->assertDontSee($token);
+            ->assertSee('Cetak / Simpan PDF')->assertSee($token)->assertSee('data-assessment-qr', false)
+            ->assertSee('bukan validasi surat');
         $this->post($url, ['program_id' => $this->program->id])->assertRedirect();
         $this->assertDatabaseCount('pkpa_compre_invitation_drafts', 1);
         $this->assertSame($token, $link->fresh()->share_token);
@@ -73,6 +74,12 @@ class PkpaCompreExternalAssessmentTest extends TestCase
         $session->update(['eligibility_snapshot' => ['verified_at' => now()->toIso8601String()]]);
         $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))
             ->assertOk()->assertSee('Jadwal tampil')->assertDontSee('Draf - belum diajukan');
+        $link->update(['expires_at' => now()->subMinute()]);
+        $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))->assertOk()->assertDontSee($token);
+        $link->update(['expires_at' => now()->addDay(), 'revoked_at' => now()]);
+        $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))->assertOk()->assertDontSee($token);
+        $link->update(['revoked_at' => null, 'examiner_name' => 'Penguji berbeda']);
+        $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))->assertOk()->assertDontSee($token);
     }
 
     public function test_replacing_link_returns_to_examiner_even_when_previous_url_is_avatar(): void

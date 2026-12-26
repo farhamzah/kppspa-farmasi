@@ -24,10 +24,18 @@ class PkpaCompreInvitationDraftController extends Controller
 
     public function show(PkpaCompreInvitationDraft $draft): Response
     {
-        $sessionStates = \App\Models\PkpaCompreSession::whereIn('id', collect($draft->schedule_snapshot['sessions'])->pluck('id')->filter())
-            ->get()->mapWithKeys(fn ($session) => [$session->id => data_get($session->eligibility_snapshot, 'verified_at') ? 'Jadwal tampil' : 'Draf - belum diajukan']);
+        $sessions = \App\Models\PkpaCompreSession::whereIn('id', collect($draft->schedule_snapshot['sessions'])->pluck('id')->filter())
+            ->whereHas('enrollment', fn ($q) => $q->where('pkpa_program_id', $draft->pkpa_program_id))
+            ->with('externalScore.examinerLink')->get();
+        $sessionStates = $sessions->mapWithKeys(fn ($session) => [$session->id => data_get($session->eligibility_snapshot, 'verified_at') ? 'Jadwal tampil' : 'Draf - belum diajukan']);
+        $assessmentLinks = $sessions->filter(fn ($session) => $session->stage === ($draft->schedule_snapshot['stage'] ?? 'I'))
+            ->map(fn ($session) => $session->externalScore?->examinerLink)->filter()->unique('id')
+            ->filter(fn ($link) => (int) $link->pkpa_program_id === (int) $draft->pkpa_program_id
+                && $link->examiner_name === $draft->recipient_name
+                && $link->institution === ($draft->schedule_snapshot['institution'] ?? null)
+                && $link->shareUrl() !== null)->values();
 
-        return response()->view('management.pkpa-compre.external-invitation-print', ['draft' => $draft, 'sessionStates' => $sessionStates])
+        return response()->view('management.pkpa-compre.external-invitation-print', ['draft' => $draft, 'sessionStates' => $sessionStates, 'assessmentLinks' => $assessmentLinks])
             ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 

@@ -4,6 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Draf Undangan Penguji Eksternal</title>
+    <meta name="referrer" content="no-referrer">
+    @vite('resources/js/compre-invitation.js')
     <style>
         body { color: #111; font: 12pt/1.36 "Times New Roman", Georgia, serif; margin: 1.5rem auto; max-width: 43rem; padding: 0 1rem; }
         h1 { font-size: 13pt; margin: 0; text-decoration: underline; }
@@ -20,6 +22,12 @@
         .note { color: #414a57; font-size: 9pt; }
         .signature-space { width: min(100%, 16rem); margin: 18px 0 8px auto; break-inside: avoid; }
         .signature-space p { margin: 0; }
+        .assessment-access { break-inside: avoid; border: 1px solid #aab8c1; padding: 12px; margin: 14px 0; display: flex; gap: 16px; align-items: center; }
+        .assessment-access img { width: 38mm; height: 38mm; }
+        .assessment-copy { min-width: 0; flex: 1; }
+        .assessment-url { overflow-wrap: anywhere; font-size: 9pt; }
+        .private-note { font: 700 9pt/1.4 Arial, sans-serif; }
+        @media (max-width: 480px) { .assessment-access { flex-direction: column; align-items: flex-start; } }
         .signature-space small { display: block; margin-top: 36px; }
         @media print { .toolbar { display: none; } body { margin: 0; padding: 0; } tr { break-inside: avoid; } }
     </style>
@@ -27,7 +35,8 @@
 <body>
     <p class="toolbar">
         <a href="{{ route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $draft->pkpa_program_id] + request()->only('q')) }}">Kembali ke Surat Undangan Eksternal</a>
-        <button type="button" onclick="window.print()">Cetak / Simpan PDF</button>
+        <button type="button" data-print-invitation disabled onclick="window.print()">Cetak / Simpan PDF</button>
+        <noscript>Aktifkan JavaScript untuk QR. Tautan teks tetap dapat dipakai; cetak melalui menu browser.</noscript>
     </p>
     <header>
         @include('management.pkpa-compre.letterhead')
@@ -64,6 +73,23 @@
         </table>
     </div>
     <p>Demikian surat undangan ini kami sampaikan. Atas perhatian dan kesediaan Bapak/Ibu, kami ucapkan terima kasih.</p>
+    @forelse($assessmentLinks as $assessmentLink)
+        <section class="assessment-access">
+            <div>
+                <img hidden data-assessment-qr="{{ $assessmentLink->shareUrl() }}" alt="QR akses penilaian penguji">
+                <p class="note">Menyiapkan QR...</p>
+            </div>
+            <div class="assessment-copy">
+                <strong>Akses Penilaian Penguji</strong>
+                <p class="note">Penugasan {{ $assessmentLink->exam_date->format('d/m/Y') }}. Berlaku sampai {{ $assessmentLink->expires_at->format('d/m/Y H:i') }} WIB.</p>
+                <a href="{{ $assessmentLink->shareUrl() }}" rel="noreferrer">Buka Penilaian</a>
+                <p class="assessment-url">{{ $assessmentLink->shareUrl() }}</p>
+                <p class="private-note">Khusus penerima undangan. Jangan teruskan PDF atau tautan ini kepada pihak lain. QR ini untuk akses penilaian, bukan validasi surat.</p>
+            </div>
+        </section>
+    @empty
+        <p class="note">Tautan penilaian belum tersedia untuk surat ini. Koordinator perlu memeriksa penugasan dan tautan aktif penguji sebelum membagikan undangan.</p>
+    @endforelse
     <div class="signature-space">
         <p>Dekan Fakultas Farmasi,</p>
         <small>[Menunggu pengesahan]</small>
