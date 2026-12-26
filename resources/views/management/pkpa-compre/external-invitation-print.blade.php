@@ -79,7 +79,7 @@
         <dt>Tanggal surat</dt><dd>{{ $draft->issued_on ? $draft->issued_on->locale('id')->translatedFormat('j F Y') : '22 Desember 2026 (rencana)' }}</dd>
     </dl>
     <p>Dengan hormat,</p>
-    <p>Sehubungan dengan pelaksanaan Sidang Komprehensif PKPA Tahap {{ $draft->schedule_snapshot['stage'] ?? 'I' }} bagi mahasiswa Program Studi Pendidikan Profesi Apoteker, kami mengundang Bapak/Ibu sebagai penguji eksternal untuk wahana {{ \App\Support\PkpaComprePolicy::domainLabel($draft->schedule_snapshot['stage'] ?? 'I') }} dengan rincian berikut.</p>
+    <p>Sehubungan dengan pelaksanaan Sidang Komprehensif PKPA Tahap {{ $draft->schedule_snapshot['stage'] ?? 'I' }} bagi mahasiswa Program Studi Profesi Apoteker, kami mengundang Bapak/Ibu sebagai penguji eksternal untuk wahana {{ \App\Support\PkpaComprePolicy::domainLabel($draft->schedule_snapshot['stage'] ?? 'I') }} dengan rincian berikut.</p>
     <p><strong>Tempat:</strong> {{ $draft->schedule_snapshot['location'] }}</p>
     <div class="table-wrap">
         <table>
@@ -118,7 +118,7 @@
     @endforelse
     @if(!$draft->authorized_at || isset($draft->authorization_snapshot['head_of_program']))
         <div class="signature-pair">
-            @foreach(['head_of_program' => ['Ketua Program Studi Pendidikan Profesi Apoteker', 'apt. Andi Nurzakiah Amal, M.Farm.'], 'dean' => ['Dekan Fakultas Farmasi', 'Dr. apt. Anggun Hari Kusumawati, S.Farm., M.Si.']] as $role => [$label, $name])
+            @foreach(['head_of_program' => ['Ketua Program Studi Profesi Apoteker', 'apt. Andi Nurzakiah Amal, M.Farm.'], 'dean' => ['Dekan Fakultas Farmasi', 'Dr. apt. Anggun Hari Kusumawati, S.Farm., M.Si.']] as $role => [$label, $name])
                 <section>
                     <p class="signature-role">{{ $label }},</p>
                     @if($draft->authorized_at)

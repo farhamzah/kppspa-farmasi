@@ -127,7 +127,7 @@ class PkpaCompreInvitationDraftTest extends TestCase
         $this->assertStringEndsWith('/R1', $draft->letter_number);
         $this->assertNotSame($code, $draft->verification_code);
         $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))->assertOk()
-            ->assertSee('Ketua Program Studi Pendidikan Profesi Apoteker')->assertSee('signer=head_of_program', false)
+            ->assertSee('Ketua Program Studi Profesi Apoteker')->assertSee('signer=head_of_program', false)
             ->assertSee('signer=dean', false)->assertSee('SUDAH DISAHKAN');
         $this->get(route('pkpa-compre.invitation.verify', $code))->assertStatus(410);
     }

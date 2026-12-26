@@ -51,7 +51,7 @@
     <p>Demikian kami sampaikan. Atas perhatian Bapak/Ibu, kami ucapkan terima kasih.</p>
     <div class="signature-pair">
         <section>
-            <p class="signature-role">Ketua Program Studi Pendidikan Profesi Apoteker,</p>
+            <p class="signature-role">Ketua Program Studi Profesi Apoteker,</p>
             <p class="signature-placeholder note">[Menunggu pengesahan]</p>
             <strong>apt. Andi Nurzakiah Amal, M.Farm.</strong>
         </section>
