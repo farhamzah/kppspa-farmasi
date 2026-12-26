@@ -82,4 +82,31 @@ class PkpaCompreInvitationDraftController extends Controller
         return response()->view('management.pkpa-compre.invitation-verification', compact('letter'))
             ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
+
+    public function authorizeSelected(Request $request)
+    {
+        $data = $request->validate([
+            'program_id' => ['required', 'integer', 'exists:pkpa_programs,id'],
+            'draft_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'draft_ids.*' => ['required', 'integer', 'distinct'],
+            'confirm' => ['accepted'],
+        ]);
+        $count = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $request) {
+            $letters = PkpaCompreInvitationDraft::where('pkpa_program_id', $data['program_id'])
+                ->whereIn('id', $data['draft_ids'])->orderBy('id')->lockForUpdate()->get();
+            abort_unless($letters->count() === count($data['draft_ids']), 422, 'Pilihan surat tidak cocok dengan program.');
+            $count = 0;
+            foreach ($letters as $letter) {
+                if (! $letter->authorized_at) {
+                    $this->authorizeLetter($request, $letter);
+                    $count++;
+                }
+            }
+
+            return $count;
+        });
+
+        return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id']])
+            ->with('status', $count.' surat disahkan. Surat yang sudah disahkan tidak diubah. Tidak ada pesan yang dikirim.');
+    }
 }

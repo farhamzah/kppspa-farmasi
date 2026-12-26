@@ -21,13 +21,17 @@
     <section class="min-w-0 rounded-lg border border-slate-200 bg-white p-4">
         <h2 class="mb-3 text-lg font-bold">Tautan Penilaian Penguji Eksternal</h2>
         <p id="copy-status" role="status" aria-live="polite" class="mb-3 text-sm font-semibold text-cyan-800"></p>
+        <div class="mb-4 flex flex-wrap items-center gap-4 border-y border-slate-200 py-3">
+            <label class="flex items-center gap-2 text-sm"><input id="select-messages" type="checkbox" class="h-4 w-4"> Pilih semua tautan tersedia di halaman ini</label>
+            <button id="copy-selected-messages" type="button" disabled class="min-h-10 rounded-md bg-cyan-700 px-3 font-semibold text-white disabled:opacity-50">Salin Pesan WA Terpilih (0)</button>
+        </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <thead class="bg-slate-100 text-slate-600"><tr><th class="p-3">Penguji / instansi</th><th class="p-3">Sidang</th><th class="p-3">Nilai final</th><th class="p-3">Akses</th><th class="p-3">Tindakan</th></tr></thead>
                 <tbody class="divide-y divide-slate-200">
                 @forelse($links as $link)
                     <tr>
-                        <td class="p-3"><strong>{{ $link->examiner_name }}</strong><div>{{ $link->institution }}</div></td>
+                        <td class="p-3">@if($link->shareUrl())<input type="checkbox" data-bulk-message="{{ $link->shareMessage() }}" aria-label="Pilih pesan untuk {{ $link->examiner_name }}" class="mr-2 h-4 w-4">@endif<strong>{{ $link->examiner_name }}</strong><div>{{ $link->institution }}</div></td>
                         <td class="p-3">{{ $link->exam_label }}<div>{{ $link->exam_date->format('d/m/Y') }}</div></td>
                         <td class="p-3">{{ $link->submitted_count }} / {{ $link->scores_count }} mahasiswa</td>
                         <td class="p-3">{{ $link->revoked_at ? 'Dicabut' : ($link->isAvailable() ? ($link->scores_count > 0 && $link->submitted_count == $link->scores_count ? 'Selesai dinilai' : 'Aktif') : 'Kedaluwarsa') }}<div class="text-xs text-slate-500">Batas: {{ $link->expires_at->format('d/m/Y H:i') }} WIB</div></td>
@@ -82,14 +86,14 @@
     </details>
 </div>
 <script>
-document.querySelectorAll('[data-copy-text]').forEach(button => button.addEventListener('click', async () => {
+async function copyExaminerMessage(text) {
     const status = document.getElementById('copy-status');
     try {
-        await navigator.clipboard.writeText(button.dataset.copyText);
+        await navigator.clipboard.writeText(text);
         status.textContent = 'Tersalin. Bagikan secara pribadi kepada penguji yang bersangkutan.';
     } catch (_) {
         const field = document.createElement('textarea');
-        field.value = button.dataset.copyText;
+        field.value = text;
         field.setAttribute('aria-label', 'Teks untuk disalin secara manual');
         field.className = 'my-3 w-full rounded-md border border-slate-300 p-3 text-sm';
         field.readOnly = true;
@@ -100,7 +104,27 @@ document.querySelectorAll('[data-copy-text]').forEach(button => button.addEventL
         field.select();
         status.textContent = 'Penyalinan otomatis tidak tersedia. Teks berikut sudah dipilih untuk disalin.';
     }
-}));
+}
+document.querySelectorAll('[data-copy-text]').forEach(button => button.addEventListener('click', () => copyExaminerMessage(button.dataset.copyText)));
+const messageChoices = [...document.querySelectorAll('[data-bulk-message]')];
+const messageAll = document.getElementById('select-messages');
+const messageCopy = document.getElementById('copy-selected-messages');
+function updateMessageSelection() {
+    const count = messageChoices.filter(input => input.checked).length;
+    messageCopy.disabled = count === 0;
+    messageCopy.textContent = `Salin Pesan WA Terpilih (${count})`;
+    messageAll.disabled = messageChoices.length === 0;
+    messageAll.checked = count > 0 && count === messageChoices.length;
+    messageAll.indeterminate = count > 0 && count < messageChoices.length;
+}
+messageAll.addEventListener('change', () => { messageChoices.forEach(input => { input.checked = messageAll.checked; }); updateMessageSelection(); });
+messageChoices.forEach(input => input.addEventListener('change', updateMessageSelection));
+messageCopy.addEventListener('click', () => {
+    const selected = messageChoices.filter(input => input.checked);
+    if (!selected.length || !confirm('Pesan berisi tautan pribadi beberapa penguji. Kirim masing-masing hanya kepada penerimanya, bukan sekaligus ke grup. Lanjutkan menyalin?')) return;
+    copyExaminerMessage(selected.map(input => input.dataset.bulkMessage).join('\n\n--------------------\n\n'));
+});
+updateMessageSelection();
 document.getElementById('student-search').addEventListener('input', function () {
     const query = this.value.toLocaleLowerCase();
     document.querySelectorAll('[data-student]').forEach(row => { row.hidden = !row.textContent.toLocaleLowerCase().includes(query); });

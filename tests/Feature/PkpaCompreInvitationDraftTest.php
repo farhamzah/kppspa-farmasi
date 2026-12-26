@@ -112,6 +112,33 @@ class PkpaCompreInvitationDraftTest extends TestCase
         $this->get(route('pkpa-compre.invitation.verify', (string) \Illuminate\Support\Str::uuid()))->assertNotFound();
     }
 
+    public function test_bulk_authorization_is_scoped_and_preserves_issued_letters(): void
+    {
+        $this->withoutVite();
+        $this->seed(RoleSeeder::class);
+        $actor = $this->user('koordinator_kp');
+        $program = PkpaProgram::create(['code' => 'BULK', 'name' => 'Simulasi']);
+        $other = PkpaProgram::create(['code' => 'OTHER', 'name' => 'Lain']);
+        $drafts = collect([$program, $program, $other])->map(fn ($p, $i) => PkpaCompreInvitationDraft::create([
+            'pkpa_program_id' => $p->id, 'roster_code' => 'test', 'recipient_key' => 'examiner'.$i,
+            'recipient_name' => 'Penguji '.$i, 'created_by' => $actor->id,
+            'schedule_snapshot' => ['sessions' => [['date' => '2026-12-29']]],
+        ]));
+        $url = route('management.pkpa-compre.invitation-drafts.authorize-selected');
+        $payload = ['program_id' => $program->id, 'draft_ids' => $drafts->take(2)->pluck('id')->all(), 'confirm' => 1];
+        $this->actingAs($this->user('mahasiswa'))->withSession(['active_role' => 'mahasiswa'])->post($url, $payload)->assertForbidden();
+        $this->actingAs($actor)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post($url, array_diff_key($payload, ['confirm' => true]))->assertSessionHasErrors('confirm');
+        $this->post($url, array_replace($payload, ['draft_ids' => $drafts->pluck('id')->all()]))->assertStatus(422);
+        $this->assertSame(0, PkpaCompreInvitationDraft::whereNotNull('authorized_at')->count());
+        $this->post($url, $payload)->assertRedirect();
+        $codes = PkpaCompreInvitationDraft::orderBy('id')->pluck('verification_code')->all();
+        $this->assertSame(2, PkpaCompreInvitationDraft::whereNotNull('authorized_at')->count());
+        $this->post($url, $payload)->assertRedirect();
+        $this->assertSame($codes, PkpaCompreInvitationDraft::orderBy('id')->pluck('verification_code')->all());
+        $this->assertNull($drafts->last()->fresh()->authorized_at);
+    }
+
     protected function inspectDrafts(iterable $drafts): void {}
 
     private function user(string $role): User

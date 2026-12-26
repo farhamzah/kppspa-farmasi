@@ -29,12 +29,22 @@
             <button class="min-h-11 rounded-md bg-cyan-700 px-4 text-sm font-semibold text-white">Cari</button>
             @if($search !== '')<a class="inline-flex min-h-11 items-center rounded-md border border-slate-300 px-3 text-sm font-semibold" href="{{ route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $programId ?: null]) }}">Reset</a>@endif
         </form>
+        <form id="authorize-selected" method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.authorize-selected') }}" class="mb-4 flex flex-wrap items-center gap-3">
+            @csrf
+            <input type="hidden" name="program_id" value="{{ $programId }}">
+            <label><input type="checkbox" id="select-letters"> Pilih semua di halaman ini</label>
+            <label class="text-sm"><input type="checkbox" name="confirm" value="1" required> Jadwal dan penerima sudah diperiksa</label>
+            <button id="authorize-batch" disabled class="min-h-11 rounded-md bg-cyan-700 px-4 font-semibold text-white disabled:opacity-50">Sahkan Terpilih (0)</button>
+        </form>
         <ul class="divide-y divide-slate-200 border-y border-slate-200">
             @forelse($drafts as $draft)
                 @php($sessions = collect($draft->schedule_snapshot['sessions']))
                 <li class="flex flex-col items-start justify-between gap-3 py-3 sm:flex-row sm:items-center">
                     <div>
-                        <p class="font-semibold">{{ $draft->recipient_name }}</p>
+                        <p class="font-semibold">
+                            @unless($draft->authorized_at)<input type="checkbox" form="authorize-selected" name="draft_ids[]" value="{{ $draft->id }}" data-letter-choice aria-label="Pilih surat {{ $draft->recipient_name }}">@endunless
+                            {{ $draft->recipient_name }}
+                        </p>
                         <p class="text-sm text-slate-600">
                             {{ $sessions->pluck('date')->unique()->map(fn ($date) => \Illuminate\Support\Carbon::parse($date)->locale('id')->translatedFormat('j M Y'))->implode(', ') }}
                             / {{ $sessions->count() }} sesi
@@ -52,4 +62,21 @@
         <div class="mt-4">{{ $drafts->links() }}</div>
     </section>
 </div>
+<script>
+const letterChoices = [...document.querySelectorAll('[data-letter-choice]')];
+const letterAll = document.getElementById('select-letters');
+const updateLetters = () => {
+    const count = letterChoices.filter(input => input.checked).length;
+    const button = document.getElementById('authorize-batch');
+    button.disabled = count === 0;
+    button.textContent = 'Sahkan Terpilih (' + count + ')';
+    letterAll.checked = count > 0 && count === letterChoices.length;
+    letterAll.indeterminate = count > 0 && count < letterChoices.length;
+};
+letterAll.addEventListener('change', () => { letterChoices.forEach(input => input.checked = letterAll.checked); updateLetters(); });
+letterChoices.forEach(input => input.addEventListener('change', updateLetters));
+document.getElementById('authorize-selected').addEventListener('submit', event => {
+    if (!confirm('Sahkan surat terpilih dengan tanggal 22 Desember 2026?')) event.preventDefault();
+});
+</script>
 @endsection
