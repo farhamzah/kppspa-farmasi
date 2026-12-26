@@ -7,9 +7,9 @@ Promise.all([...document.querySelectorAll('[data-assessment-qr]')].map(async ima
         });
         await image.decode();
         image.hidden = false;
-        image.nextElementSibling.textContent = 'QR Akses Penilaian';
+        image.nextElementSibling.textContent = image.dataset.qrLabel || 'QR Akses Penilaian';
     } catch {
-        image.nextElementSibling.textContent = 'QR tidak tersedia. Gunakan tautan penilaian.';
+        image.nextElementSibling.textContent = 'QR tidak tersedia. Gunakan tautan teks.';
     }
 })).finally(() => {
     document.querySelector('[data-print-invitation]').disabled = false;

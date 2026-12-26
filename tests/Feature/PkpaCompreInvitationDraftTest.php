@@ -75,6 +75,43 @@ class PkpaCompreInvitationDraftTest extends TestCase
         return ['program_id' => $program->id, 'sources' => ['409/D/A/2026', '410/D/A/2026'], 'sessions' => $rows];
     }
 
+    public function test_coordinator_can_authorize_once_and_public_validation_excludes_private_links(): void
+    {
+        $this->withoutVite();
+        $this->seed(RoleSeeder::class);
+        $actor = $this->user('koordinator_kp');
+        $program = PkpaProgram::create(['code' => 'ISSUE', 'name' => 'Simulasi']);
+        $draft = PkpaCompreInvitationDraft::create([
+            'pkpa_program_id' => $program->id, 'roster_code' => 'test', 'recipient_key' => 'examiner',
+            'recipient_name' => 'Penguji Contoh', 'created_by' => $actor->id,
+            'schedule_snapshot' => ['sources' => ['Jadwal'], 'location' => 'Gedung B', 'sessions' => [
+                ['date' => '2026-12-29', 'start' => '08:00', 'end' => '09:30', 'room' => 'Ruang 1', 'student' => 'Mahasiswa Privat'],
+            ]],
+        ]);
+        $url = route('management.pkpa-compre.invitation-drafts.authorize', $draft);
+        $this->actingAs($this->user('mahasiswa'))->withSession(['active_role' => 'mahasiswa'])
+            ->post($url, ['confirm' => 1])->assertForbidden();
+        $this->actingAs($actor)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post($url)->assertSessionHasErrors('confirm');
+        $this->assertNull($draft->fresh()->authorized_at);
+        $this->post($url, ['confirm' => 1])->assertRedirectToRoute('management.pkpa-compre.invitation-drafts.show', $draft);
+        $draft->refresh();
+        $this->assertSame('2026-12-22', $draft->issued_on->toDateString());
+        $this->assertSame($actor->id, (int) $draft->authorized_by);
+        $number = $draft->letter_number;
+        $code = $draft->verification_code;
+        $this->post($url, ['confirm' => 1])->assertRedirect();
+        $this->assertSame($number, $draft->fresh()->letter_number);
+        $this->assertSame($code, $draft->fresh()->verification_code);
+        $this->get(route('management.pkpa-compre.invitation-drafts.show', $draft))->assertOk()
+            ->assertSee($number)->assertSee('22 Desember 2026')->assertSee('QR Validasi Surat')
+            ->assertDontSee('DRAF / BELUM DISAHKAN');
+        auth()->logout();
+        $this->get(route('pkpa-compre.invitation.verify', $code))->assertOk()
+            ->assertSee($number)->assertDontSee('Mahasiswa Privat')->assertDontSee('data-assessment-qr');
+        $this->get(route('pkpa-compre.invitation.verify', (string) \Illuminate\Support\Str::uuid()))->assertNotFound();
+    }
+
     protected function inspectDrafts(iterable $drafts): void {}
 
     private function user(string $role): User

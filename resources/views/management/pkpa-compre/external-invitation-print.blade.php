@@ -38,19 +38,26 @@
         <button type="button" data-print-invitation disabled onclick="window.print()">Cetak / Simpan PDF</button>
         <noscript>Aktifkan JavaScript untuk QR. Tautan teks tetap dapat dipakai; cetak melalui menu browser.</noscript>
     </p>
+    @unless($draft->authorized_at)
+        <form class="toolbar" method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.authorize', $draft) }}">
+            @csrf
+            <label><input type="checkbox" name="confirm" value="1" required> Saya telah memeriksa penerima dan jadwal. Terbitkan tanggal 22 Desember 2026.</label>
+            <button type="submit">Sahkan dan Terbitkan</button>
+        </form>
+    @endunless
     <header>
         @include('management.pkpa-compre.letterhead')
         <div class="letter-title">
             <h1>SURAT UNDANGAN</h1>
-            <p>Nomor: [diisi setelah pengesahan]</p>
-            <p class="draft-label">DRAF / BELUM DISAHKAN</p>
+            <p>Nomor: {{ $draft->letter_number ?? '[diisi setelah pengesahan]' }}</p>
+            @unless($draft->authorized_at)<p class="draft-label">DRAF / BELUM DISAHKAN</p>@endunless
         </div>
     </header>
     <dl class="letter-address">
         <dt>Yth.</dt><dd>{{ $draft->recipient_name }}</dd>
         <dt>Dari</dt><dd>Dekan Fakultas Farmasi</dd>
         <dt>Perihal</dt><dd>Undangan Menguji Sidang Komprehensif PKPA</dd>
-        <dt>Tanggal surat</dt><dd>[tanggal penerbitan]</dd>
+        <dt>Tanggal surat</dt><dd>{{ $draft->issued_on ? $draft->issued_on->locale('id')->translatedFormat('j F Y') : '22 Desember 2026 (rencana)' }}</dd>
     </dl>
     <p>Dengan hormat,</p>
     <p>Sehubungan dengan pelaksanaan Sidang Komprehensif PKPA Tahap {{ $draft->schedule_snapshot['stage'] ?? 'I' }} bagi mahasiswa Program Studi Pendidikan Profesi Apoteker, kami mengundang Bapak/Ibu sebagai penguji eksternal untuk wahana {{ \App\Support\PkpaComprePolicy::domainLabel($draft->schedule_snapshot['stage'] ?? 'I') }} dengan rincian berikut.</p>
@@ -65,7 +72,7 @@
                         <td>{{ $session['start'] }} - {{ $session['end'] }}</td>
                         <td>{{ $session['room'] }}</td>
                         <td>{{ $session['student'] }}
-                            @if(isset($session['id']))<div class="note">{{ $sessionStates[$session['id']] ?? 'Jadwal perlu diperiksa' }}</div>@endif
+                            @if(!$draft->authorized_at && isset($session['id']))<div class="note">{{ $sessionStates[$session['id']] ?? 'Jadwal perlu diperiksa' }}</div>@endif
                         </td>
                     </tr>
                 @endforeach
@@ -91,9 +98,25 @@
         <p class="note">Tautan penilaian belum tersedia untuk surat ini. Koordinator perlu memeriksa penugasan dan tautan aktif penguji sebelum membagikan undangan.</p>
     @endforelse
     <div class="signature-space">
-        <p>Dekan Fakultas Farmasi,</p>
-        <small>[Menunggu pengesahan]</small>
+        @if($draft->authorized_at)
+            <p>Koordinator PKPA,</p>
+            <p><strong>{{ $draft->authorization_snapshot['coordinator'] }}</strong></p>
+            <p>Dekan Fakultas Farmasi,</p>
+            <p><strong>{{ $draft->authorization_snapshot['dean'] }}</strong></p>
+            <img hidden style="width:30mm;height:30mm" data-assessment-qr="{{ route('pkpa-compre.invitation.verify', $draft->verification_code) }}" data-qr-label="QR Validasi Surat" alt="QR validasi penerbitan surat">
+            <p class="note">Menyiapkan QR validasi...</p>
+            <a class="note" href="{{ route('pkpa-compre.invitation.verify', $draft->verification_code) }}">Validasi penerbitan surat</a>
+        @else
+            <p>Dekan Fakultas Farmasi,</p>
+            <small>[Menunggu pengesahan]</small>
+        @endif
     </div>
-    <p class="note">Acuan jadwal: {{ implode(' dan ', $draft->schedule_snapshot['sources']) }}. Draf ini belum memiliki nomor surat resmi, tanda tangan, atau QR validasi.</p>
+    <p class="note">Acuan jadwal: {{ implode(' dan ', $draft->schedule_snapshot['sources']) }}.
+        @if($draft->authorized_at)
+            Diterbitkan melalui pengelola Koordinator PKPA. Pengesahan tercatat {{ $draft->authorized_at->format('d/m/Y H:i') }} WIB. QR validasi bukan tanda tangan elektronik tersertifikasi.
+        @else
+            Draf ini belum memiliki nomor surat resmi, tanda tangan, atau QR validasi.
+        @endif
+    </p>
 </body>
 </html>

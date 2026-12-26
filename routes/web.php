@@ -97,6 +97,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('landing');
+Route::get('validasi-undangan-pkpa/{code}', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'verifyLetter'])
+    ->whereUuid('code')->middleware('throttle:60,1')->name('pkpa-compre.invitation.verify');
 // A revocable, scoped capability replaces account login only for external exam scoring.
 Route::prefix('penguji-kompre')->name('pkpa-compre.external.')->middleware('throttle:pkpa-compre-external')->group(function () {
     Route::get('akses/{token}', [\App\Http\Controllers\PkpaCompreExternalController::class, 'open'])->where('token', '[A-Za-z0-9]{64}')->name('open');
@@ -187,6 +189,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'index'])->name('pkpa-compre.index');
             Route::get('pkpa-kompre-undangan-eksternal', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'index'])->name('pkpa-compre.invitation-drafts.index');
             Route::post('pkpa-kompre-undangan-eksternal', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'store'])->name('pkpa-compre.invitation-drafts.store');
+            Route::post('pkpa-kompre-undangan-eksternal/{draft}/sahkan', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'authorizeLetter'])->name('pkpa-compre.invitation-drafts.authorize');
             Route::get('pkpa-kompre-undangan-eksternal/{draft}', [\App\Http\Controllers\Management\PkpaCompreInvitationDraftController::class, 'show'])->name('pkpa-compre.invitation-drafts.show');
             Route::post('pkpa-kompre-penguji', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'store'])->name('pkpa-compre.store');
             Route::get('pkpa-kompre-penguji/{link}', [\App\Http\Controllers\Management\PkpaCompreExaminerController::class, 'show'])->name('pkpa-compre.show');

@@ -47,4 +47,39 @@ class PkpaCompreInvitationDraftController extends Controller
         return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id']])
             ->with('status', $count.' draf baru dibuat. Draf lama tidak ditimpa. Tidak ada surat atau tautan yang dikirim.');
     }
+
+    public function authorizeLetter(Request $request, PkpaCompreInvitationDraft $draft)
+    {
+        $request->validate(['confirm' => ['accepted']]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($draft, $request) {
+            $letter = PkpaCompreInvitationDraft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
+            if ($letter->authorized_at) {
+                return;
+            }
+            abort_unless(count($letter->schedule_snapshot['sessions'] ?? []) > 0, 422, 'Jadwal surat kosong.');
+            $letter->forceFill([
+                'letter_number' => sprintf('%04d/UND-PKPA/FF-UBP/XII/2026', $letter->id),
+                'issued_on' => '2026-12-22',
+                'authorized_at' => now(),
+                'authorized_by' => $request->user()->id,
+                'verification_code' => (string) \Illuminate\Support\Str::uuid(),
+                'authorization_snapshot' => [
+                    'coordinator' => 'apt. Andi Nurzakiah Amal, M.Farm.',
+                    'dean' => 'Dr. apt. Anggun Hari Kusumawati, S.Farm., M.Si.',
+                    'actor' => $request->user()->name,
+                    'method' => 'Penerbitan langsung oleh pengelola Koordinator PKPA',
+                ],
+            ])->save();
+        });
+
+        return redirect()->route('management.pkpa-compre.invitation-drafts.show', $draft);
+    }
+
+    public function verifyLetter(string $code): Response
+    {
+        $letter = PkpaCompreInvitationDraft::where('verification_code', $code)->whereNotNull('authorized_at')->firstOrFail();
+
+        return response()->view('management.pkpa-compre.invitation-verification', compact('letter'))
+            ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
 }
