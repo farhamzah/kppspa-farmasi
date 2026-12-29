@@ -11,6 +11,41 @@ use Illuminate\Validation\ValidationException;
 
 class PkpaCompreInvitationDraftService
 {
+    public function fromInternalSchedules(int $programId, User $actor): int
+    {
+        return DB::transaction(function () use ($programId, $actor) {
+            \App\Models\PkpaProgram::whereKey($programId)->lockForUpdate()->firstOrFail();
+            $scores = \App\Models\PkpaCompreExternalScore::whereNotNull('assessor_user_id')
+                ->whereHas('compreSession', fn ($q) => $q->verified()
+                    ->whereHas('enrollment', fn ($q) => $q->where('pkpa_program_id', $programId)))
+                ->with('compreSession')->get()->sortBy('compreSession.starts_at');
+            $created = 0;
+            foreach ($scores->groupBy(fn ($score) => $score->assessor_user_id.':'.$score->compreSession->stage) as $key => $items) {
+                $first = $items->first();
+                $snapshot = [
+                    'recipient_type' => 'internal', 'assessor_user_id' => $first->assessor_user_id,
+                    'sources' => ['Jadwal Sidang Komprehensif SAFA'], 'stage' => $first->compreSession->stage,
+                    'location' => 'Sesuai ruang pada rincian jadwal',
+                    'sessions' => $items->map(fn ($score) => [
+                        'id' => $score->compreSession->id, 'date' => $score->compreSession->starts_at->format('Y-m-d'),
+                        'start' => $score->compreSession->starts_at->format('H:i'), 'end' => $score->compreSession->ends_at->format('H:i'),
+                        'room' => $score->compreSession->roomLabel(), 'student' => $score->student_name_snapshot,
+                        'role' => $score->panel_slot === 'chair' ? 'Ketua Sidang' : 'Penguji Internal',
+                    ])->values()->all(),
+                ];
+                $letter = PkpaCompreInvitationDraft::firstOrCreate([
+                    'pkpa_program_id' => $programId, 'roster_code' => 'SAFA-INTERNAL-'.$first->compreSession->stage,
+                    'recipient_key' => $key,
+                ], ['recipient_name' => $first->assessor_name_snapshot, 'created_by' => $actor->id, 'schedule_snapshot' => $snapshot]);
+                $created += (int) $letter->wasRecentlyCreated;
+                if (! $letter->authorized_at) {
+                    $letter->update(['recipient_name' => $first->assessor_name_snapshot, 'schedule_snapshot' => $snapshot]);
+                }
+            }
+            return $created;
+        });
+    }
+
     public function fromSchedules(int $programId, User $actor): int
     {
         return DB::transaction(function () use ($programId, $actor) {

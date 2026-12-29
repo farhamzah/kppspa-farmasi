@@ -14,11 +14,14 @@ class PkpaCompreInvitationDraftController extends Controller
         $programs = \App\Models\PkpaProgram::orderByDesc('id')->get();
         $programId = $request->integer('program_id') ?: $programs->first()?->id;
         $search = trim($request->validate(['q' => ['nullable', 'string', 'max:150']])['q'] ?? '');
+        $recipientType = $request->validate(['recipient_type' => ['nullable', 'in:internal,external']])['recipient_type'] ?? 'external';
         $drafts = PkpaCompreInvitationDraft::query()->when($programId, fn ($q) => $q->where('pkpa_program_id', $programId))
+            ->when($recipientType === 'internal', fn ($q) => $q->where('schedule_snapshot->recipient_type', 'internal'),
+                fn ($q) => $q->where(fn ($q) => $q->whereNull('schedule_snapshot->recipient_type')->orWhere('schedule_snapshot->recipient_type', 'external')))
             ->when($search !== '', fn ($q) => $q->where('recipient_name', 'like', '%'.$search.'%'))
             ->orderBy('recipient_name')->paginate(20)->withQueryString();
 
-        return response()->view('management.pkpa-compre.external-invitations', compact('drafts', 'programId', 'search', 'programs'))
+        return response()->view('management.pkpa-compre.external-invitations', compact('drafts', 'programId', 'search', 'programs', 'recipientType'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -41,11 +44,14 @@ class PkpaCompreInvitationDraftController extends Controller
 
     public function store(Request $request, \App\Services\PkpaCompreInvitationDraftService $service)
     {
-        $data = $request->validate(['program_id' => ['required', 'integer', 'exists:pkpa_programs,id']]);
-        $count = $service->fromSchedules((int) $data['program_id'], $request->user());
+        $data = $request->validate(['program_id' => ['required', 'integer', 'exists:pkpa_programs,id'], 'recipient_type' => ['nullable', 'in:internal,external']]);
+        $recipientType = $data['recipient_type'] ?? 'external';
+        $count = $recipientType === 'internal'
+            ? $service->fromInternalSchedules((int) $data['program_id'], $request->user())
+            : $service->fromSchedules((int) $data['program_id'], $request->user());
 
-        return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id']])
-            ->with('status', $count.' draf baru dibuat. Draf lama tidak ditimpa. Tidak ada surat atau tautan yang dikirim.');
+        return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id'], 'recipient_type' => $recipientType])
+            ->with('status', $count.' draf baru dibuat. '.($recipientType === 'internal' ? 'Draf internal diperbarui dari jadwal tampil. Surat disahkan tidak diubah.' : 'Draf lama tidak ditimpa.').' Tidak ada surat atau tautan yang dikirim.');
     }
 
     public function authorizeLetter(Request $request, PkpaCompreInvitationDraft $draft)
@@ -57,6 +63,24 @@ class PkpaCompreInvitationDraftController extends Controller
                 return;
             }
             abort_unless(count($letter->schedule_snapshot['sessions'] ?? []) > 0, 422, 'Jadwal surat kosong.');
+            if ($letter->isInternal()) {
+                $ids = collect($letter->schedule_snapshot['sessions'])->pluck('id')->unique();
+                $assigned = \App\Models\PkpaCompreExternalScore::where('assessor_user_id', $letter->schedule_snapshot['assessor_user_id'])
+                    ->whereHas('compreSession', fn ($q) => $q->verified()->whereIn('id', $ids)
+                        ->where('stage', $letter->schedule_snapshot['stage'])
+                        ->whereHas('enrollment', fn ($q) => $q->where('pkpa_program_id', $letter->pkpa_program_id)))
+                    ->with('compreSession')->get()->keyBy('compre_session_id');
+                abort_unless($assigned->count() === $ids->count(), 422, 'Penugasan internal berubah. Perbarui draf dari jadwal sebelum mengesahkan.');
+                foreach ($letter->schedule_snapshot['sessions'] as $row) {
+                    $score = $assigned->get($row['id']);
+                    $session = $score?->compreSession;
+                    abort_unless($session && $row['date'] === $session->starts_at->format('Y-m-d')
+                        && $row['start'] === $session->starts_at->format('H:i') && $row['end'] === $session->ends_at->format('H:i')
+                        && $row['room'] === $session->roomLabel() && $row['student'] === $score->student_name_snapshot
+                        && $row['role'] === ($score->panel_slot === 'chair' ? 'Ketua Sidang' : 'Penguji Internal'),
+                        422, 'Jadwal internal berubah. Perbarui draf dari jadwal sebelum mengesahkan.');
+                }
+            }
             $letter->forceFill([
                 'letter_number' => sprintf('%04d/UND-PKPA/FF-UBP/XII/2026', $letter->id),
                 'issued_on' => '2026-12-22',
@@ -94,6 +118,7 @@ class PkpaCompreInvitationDraftController extends Controller
             'draft_ids' => ['required', 'array', 'min:1', 'max:100'],
             'draft_ids.*' => ['required', 'integer', 'distinct'],
             'confirm' => ['accepted'],
+            'recipient_type' => ['nullable', 'in:internal,external'],
         ]);
         $count = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $request) {
             $letters = PkpaCompreInvitationDraft::where('pkpa_program_id', $data['program_id'])
@@ -110,7 +135,7 @@ class PkpaCompreInvitationDraftController extends Controller
             return $count;
         });
 
-        return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id']])
+        return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id'], 'recipient_type' => $data['recipient_type'] ?? 'external'])
             ->with('status', $count.' surat disahkan. Surat yang sudah disahkan tidak diubah. Tidak ada pesan yang dikirim.');
     }
 
@@ -142,6 +167,7 @@ class PkpaCompreInvitationDraftController extends Controller
             'draft_ids' => ['required', 'array', 'min:1', 'max:100'],
             'draft_ids.*' => ['required', 'integer', 'distinct'],
             'reason' => ['required', 'string', 'min:5', 'max:1000'], 'confirm' => ['accepted'],
+            'recipient_type' => ['nullable', 'in:internal,external'],
         ]);
         $count = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $data) {
             $letters = PkpaCompreInvitationDraft::where('pkpa_program_id', $data['program_id'])
@@ -156,7 +182,7 @@ class PkpaCompreInvitationDraftController extends Controller
             }
             return $count;
         });
-        return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id']])
+        return redirect()->route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $data['program_id'], 'recipient_type' => $data['recipient_type'] ?? 'external'])
             ->with('status', $count.' pengesahan dibatalkan. Periksa draf lalu sahkan kembali. Jadwal, nilai, dan tautan penilaian tidak berubah.');
     }
 }

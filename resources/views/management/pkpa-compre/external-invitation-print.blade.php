@@ -33,6 +33,7 @@
         .assessment-url { overflow-wrap: anywhere; font-size: 9pt; }
         .private-note { font: 700 9pt/1.4 Arial, sans-serif; }
         @media (max-width: 480px) { .assessment-access { flex-direction: column; align-items: flex-start; } }
+        @media screen and (max-width: 600px) { .table-wrap table { min-width: 640px; } }
         .signature-space small { display: block; margin-top: 36px; }
         .assessment-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
         @page { size: A4 portrait; margin: 12mm 14mm; }
@@ -59,7 +60,7 @@
 </head>
 <body>
     <p class="toolbar">
-        <a href="{{ route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $draft->pkpa_program_id] + request()->only('q')) }}">Kembali ke Surat Undangan Eksternal</a>
+        <a href="{{ $backUrl ?? route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $draft->pkpa_program_id, 'recipient_type' => $draft->isInternal() ? 'internal' : 'external'] + request()->only('q')) }}">{{ ($readOnly ?? false) ? 'Kembali ke Jadwal Sidang' : 'Kembali ke Surat Undangan' }}</a>
         <button type="button" data-print-invitation disabled onclick="window.print()">Cetak / Simpan PDF</button>
         <noscript>Aktifkan JavaScript untuk QR. Tautan teks tetap dapat dipakai; cetak melalui menu browser.</noscript>
     </p>
@@ -67,6 +68,7 @@
     @if($errors->any())<p class="toolbar" role="alert">{{ $errors->first() }}</p>@endif
     @if($draft->authorized_at)
         <div class="toolbar"><strong>SUDAH DISAHKAN: {{ $draft->letter_number }}</strong></div>
+        @unless($readOnly ?? false)
         <details class="toolbar" id="batalkan-pengesahan" open>
             <summary>Batalkan Pengesahan untuk Revisi</summary>
             <form method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.cancel', $draft) }}">
@@ -76,14 +78,15 @@
                 <button type="submit">Batalkan Pengesahan</button>
             </form>
         </details>
+        @endunless
     @endif
-    @unless($draft->authorized_at)
+    @if(!$draft->authorized_at && !($readOnly ?? false))
         <form class="toolbar" method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.authorize', $draft) }}">
             @csrf
             <label><input type="checkbox" name="confirm" value="1" required> Saya telah memeriksa penerima dan jadwal. Terbitkan tanggal 22 Desember 2026.</label>
             <button type="submit">Sahkan dan Terbitkan</button>
         </form>
-    @endunless
+    @endif
     <header>
         @include('management.pkpa-compre.letterhead')
         <div class="letter-title">
@@ -99,11 +102,11 @@
         <dt>Tanggal surat</dt><dd>{{ $draft->issued_on ? $draft->issued_on->locale('id')->translatedFormat('j F Y') : '22 Desember 2026 (rencana)' }}</dd>
     </dl>
     <p>Dengan hormat,</p>
-    <p>Sehubungan dengan pelaksanaan Sidang Komprehensif PKPA Tahap {{ $draft->schedule_snapshot['stage'] ?? 'I' }} bagi mahasiswa Program Studi Profesi Apoteker, kami mengundang Bapak/Ibu sebagai penguji eksternal untuk wahana {{ \App\Support\PkpaComprePolicy::domainLabel($draft->schedule_snapshot['stage'] ?? 'I') }} dengan rincian berikut.</p>
+    <p>Sehubungan dengan pelaksanaan Sidang Komprehensif PKPA Tahap {{ $draft->schedule_snapshot['stage'] ?? 'I' }} bagi mahasiswa Program Studi Profesi Apoteker, kami mengundang Bapak/Ibu sebagai {{ $draft->isInternal() ? 'penguji internal / ketua sidang sesuai penugasan' : 'penguji eksternal' }} untuk wahana {{ \App\Support\PkpaComprePolicy::domainLabel($draft->schedule_snapshot['stage'] ?? 'I') }} dengan rincian berikut.</p>
     <p><strong>Tempat:</strong> {{ $draft->schedule_snapshot['location'] }}</p>
     <div class="table-wrap">
         <table>
-            <thead><tr><th scope="col">Tanggal</th><th scope="col">Waktu (WIB)</th><th scope="col">Ruang</th><th scope="col">Mahasiswa</th></tr></thead>
+            <thead><tr><th scope="col">Tanggal</th><th scope="col">Waktu (WIB)</th><th scope="col">Ruang</th><th scope="col">Mahasiswa</th>@if($draft->isInternal())<th scope="col">Penugasan</th>@endif</tr></thead>
             <tbody>
                 @foreach($draft->schedule_snapshot['sessions'] as $session)
                     <tr>
@@ -113,12 +116,16 @@
                         <td>{{ $session['student'] }}
                             @if(!$draft->authorized_at && isset($session['id']))<div class="note">{{ $sessionStates[$session['id']] ?? 'Jadwal perlu diperiksa' }}</div>@endif
                         </td>
+                        @if($draft->isInternal())<td>{{ $session['role'] }}</td>@endif
                     </tr>
                 @endforeach
             </tbody>
         </table>
     </div>
     <p>Demikian surat undangan ini kami sampaikan. Atas perhatian dan kesediaan Bapak/Ibu, kami ucapkan terima kasih.</p>
+    @if($draft->isInternal())
+        <p class="note">Jadwal, portofolio, dan penilaian: <a href="{{ route('pkpa-compre.internal.index') }}">Buka Sidang Komprehensif</a> (masuk dengan akun Penguji).</p>
+    @else
     <div class="assessment-list">
     @forelse($assessmentLinks as $assessmentLink)
         <section class="assessment-access">
@@ -138,6 +145,7 @@
         <p class="note">Tautan penilaian belum tersedia untuk surat ini. Koordinator perlu memeriksa penugasan dan tautan aktif penguji sebelum membagikan undangan.</p>
     @endforelse
     </div>
+    @endif
     @if(!$draft->authorized_at || isset($draft->authorization_snapshot['head_of_program']))
         <div class="signature-pair">
             @foreach(['head_of_program' => ['Ketua Program Studi Profesi Apoteker', 'apt. Andi Nurzakiah Amal, M.Farm.'], 'dean' => ['Dekan Fakultas Farmasi', 'Dr. apt. Anggun Hari Kusumawati, S.Farm., M.Si.']] as $role => [$label, $name])
@@ -169,7 +177,7 @@
         @endif
     </div>
     @endif
-    @if(count($draft->authorization_history ?? []))
+    @if(!($readOnly ?? false) && count($draft->authorization_history ?? []))
         <details class="toolbar"><summary>Riwayat pembatalan ({{ count($draft->authorization_history) }})</summary>
             @foreach($draft->authorization_history as $entry)<p>{{ $entry['letter_number'] }}: {{ $entry['reason'] }} ({{ $entry['cancelled_at'] }})</p>@endforeach
         </details>

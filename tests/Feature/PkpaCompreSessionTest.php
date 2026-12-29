@@ -70,16 +70,79 @@ class PkpaCompreSessionTest extends TestCase
         $chairScore = $session->internalScores()->where('panel_slot', 'chair')->sole();
         $invitation = route('pkpa-compre.internal.invitation', $chairScore);
         $this->get(route('pkpa-compre.internal.index'))->assertOk()->assertSee('Jadwal, Undangan')
-            ->assertSee('Portofolio dan Nilai')->assertSee($invitation)->assertSee('Belum ada PDF portofolio');
-        $this->get($invitation)->assertOk()->assertSee('DRAF / BELUM DITERBITKAN')
-            ->assertSee('Peserta Simulasi')->assertSee(route('pkpa-compre.internal.index'))
-            ->assertDontSee(route('management.pkpa-compre.sessions.show', $session));
+            ->assertSee('Portofolio dan Nilai')->assertSee('Undangan belum disahkan koordinator')->assertSee('Belum ada PDF portofolio');
+        $this->get($invitation)->assertNotFound();
         $this->get(route('pkpa-compre.internal.invitation', $session->internalScores()->where('panel_slot', 'internal_1')->sole()))->assertNotFound();
         $this->get(route('examiner.pkpa-exams.index'))->assertForbidden();
         $this->assertFalse($chair->fresh()->hasRole('penguji'));
         $session->update(['eligibility_snapshot' => []]);
         $this->get(route('pkpa-compre.internal.index'))->assertForbidden();
         $this->get($invitation)->assertForbidden();
+    }
+
+    public function test_internal_letters_group_assignments_require_authorization_and_support_bulk_cancellation(): void
+    {
+        [$data, , $users] = $this->fixture();
+        $schedule = app(\App\Services\PkpaCompreScheduleService::class);
+        $first = $schedule->schedule($data, $this->coordinator);
+        $schedule->verifyEligibility($first, $this->checks(), $this->coordinator);
+        [$secondData] = $this->fixture();
+        $secondData['internal_one'] = $users[0]->id;
+        $secondData['starts_at'] = '2026-12-29T10:00';
+        $second = $schedule->schedule($secondData, $this->coordinator);
+        $schedule->verifyEligibility($second, $this->checks(), $this->coordinator);
+        [$draftData] = $this->fixture();
+        $draftData['starts_at'] = '2026-12-29T14:00';
+        $schedule->schedule($draftData, $this->coordinator);
+        $marks = PkpaCompreExternalScore::all()->toArray();
+
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $params = ['program_id' => $this->publication->pkpa_program_id, 'recipient_type' => 'internal'];
+        $store = route('management.pkpa-compre.invitation-drafts.store');
+        $this->post($store, $params)->assertSessionHasNoErrors();
+        $letters = \App\Models\PkpaCompreInvitationDraft::all();
+        $this->assertCount(5, $letters);
+        $this->post($store, $params)->assertSessionHasNoErrors();
+        $this->assertSame(5, \App\Models\PkpaCompreInvitationDraft::count());
+        $letter = $letters->first(fn ($item) => $item->schedule_snapshot['assessor_user_id'] === $users[0]->id);
+        $this->assertCount(2, $letter->schedule_snapshot['sessions']);
+        $this->get(route('management.pkpa-compre.invitation-drafts.index', $params))->assertOk()->assertSee($users[0]->name);
+        $this->get(route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $params['program_id']]))
+            ->assertOk()->assertDontSee($users[0]->name);
+        $this->get(route('management.pkpa-compre.invitation-drafts.show', $letter))->assertOk()
+            ->assertSee('DRAF / BELUM DISAHKAN')->assertSee('penguji internal / ketua sidang');
+        $first->update(['starts_at' => '2026-12-29 08:15:00']);
+        $this->post(route('management.pkpa-compre.invitation-drafts.authorize', $letter), ['confirm' => 1])->assertStatus(422);
+        $this->assertNull($letter->fresh()->authorized_at);
+        $first->update(['starts_at' => '2026-12-29 08:00:00']);
+        $score = $first->internalScores()->where('panel_slot', 'internal_1')->sole();
+        $url = route('pkpa-compre.internal.invitation', $score);
+        $this->actingAs($users[0])->withSession(['active_role' => 'penguji'])->get($url)->assertNotFound();
+        $this->post(route('management.pkpa-compre.invitation-drafts.authorize', $letter), ['confirm' => 1])->assertForbidden();
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post(route('management.pkpa-compre.invitation-drafts.authorize-selected'), $params + [
+            'draft_ids' => $letters->modelKeys(), 'confirm' => 1,
+        ])->assertSessionHasNoErrors();
+        $letter->refresh();
+        $number = $letter->letter_number;
+        $code = $letter->verification_code;
+        $this->post($store, $params)->assertSessionHasNoErrors();
+        $this->assertSame($code, $letter->fresh()->verification_code);
+        $this->actingAs($users[0])->withSession(['active_role' => 'penguji']);
+        $this->get(route('pkpa-compre.internal.index'))->assertOk()->assertSee('Undangan Disahkan')->assertSee($url);
+        $this->get($url)->assertOk()->assertSee($number)->assertSee('SUDAH DISAHKAN')
+            ->assertSee('Ketua Program Studi Profesi Apoteker')->assertSee('Dekan Fakultas Farmasi')
+            ->assertSee('signer=head_of_program')->assertSee('signer=dean')->assertSee('10:00')
+            ->assertDontSee('Batalkan Pengesahan')->assertDontSee('DRAF / BELUM DISAHKAN');
+        $this->actingAs($users[1])->withSession(['active_role' => 'penguji'])->get($url)->assertNotFound();
+        $this->get(route('pkpa-compre.invitation.verify', $code))->assertOk()->assertSee($number);
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post(route('management.pkpa-compre.invitation-drafts.cancel-selected'), $params + [
+            'draft_ids' => $letters->modelKeys(), 'confirm' => 1, 'reason' => 'Perbaikan jadwal undangan',
+        ])->assertSessionHasNoErrors();
+        $this->get(route('pkpa-compre.invitation.verify', $code))->assertStatus(410);
+        $this->actingAs($users[0])->withSession(['active_role' => 'penguji'])->get($url)->assertNotFound();
+        $this->assertSame($marks, PkpaCompreExternalScore::all()->toArray());
     }
 
     public function test_second_stage_is_separate_and_requires_its_own_documents_and_rubric_confirmation(): void
@@ -450,7 +513,7 @@ class PkpaCompreSessionTest extends TestCase
             ->assertSee(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $scans['PBF']]));
         $this->get(route('pkpa-compre.internal.index'))->assertOk()->assertSee($internalUrl)
             ->assertSee(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $scans['PBF']]))
-            ->assertSee(route('pkpa-compre.internal.invitation', $internal['internal_1']));
+            ->assertSee('Undangan belum disahkan koordinator');
         $this->get($internalUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->get(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $oldPbf]))->assertNotFound();
         $this->actingAs($users[1])->withSession(['active_role' => 'penguji'])->get($internalUrl)->assertNotFound();

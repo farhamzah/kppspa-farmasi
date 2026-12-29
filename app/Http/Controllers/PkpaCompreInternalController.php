@@ -16,6 +16,7 @@ class PkpaCompreInternalController extends Controller
             ->with('compreSession.enrollment')->get()->sortBy('compreSession.starts_at');
         return view('internal-supervisor.pkpa-compre.index', [
             'scores' => $scores,
+            'invitations' => $scores->mapWithKeys(fn ($score) => [$score->id => \App\Models\PkpaCompreInvitationDraft::approvedForScore($score)]),
             'portfolios' => $scores->mapWithKeys(fn ($score) => [$score->id => $reports->examinerPdfs($score->compreSession, $score->panel_slot)]),
         ]);
     }
@@ -23,8 +24,10 @@ class PkpaCompreInternalController extends Controller
     public function invitation(Request $request, PkpaCompreExternalScore $score)
     {
         $this->authorizeScore($request, $score);
-        return response()->view('management.pkpa-compre.invitation', [
-            'session' => $score->compreSession->load('externalScore.examinerLink', 'internalScores'),
+        $draft = \App\Models\PkpaCompreInvitationDraft::approvedForScore($score);
+        abort_unless($draft, 404, 'Undangan belum disahkan.');
+        return response()->view('management.pkpa-compre.external-invitation-print', [
+            'draft' => $draft, 'readOnly' => true, 'assessmentLinks' => collect(), 'sessionStates' => collect(),
             'backUrl' => route('pkpa-compre.internal.index'),
         ])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }

@@ -25,7 +25,7 @@
 1. Koordinator membuat penugasan dan tautan penguji eksternal dari menu **Sidang Komprehensif > Penguji Eksternal**, lalu membuka **Jadwal & Rekap**. Bagikan tautan secara pribadi setelah penugasan waktunya lengkap.
 2. Pilih mahasiswa/penguji eksternal, dua penguji internal, pembimbing, waktu mulai, dan kode ruang jika ada. Simpan jadwal sebagai draf. Untuk Tahap I PKPA-2026-G1, **Ajukan Sidang** pada detail atau ajukan semua yang siap pada halaman daftar; peserta yang belum lengkap tetap draf. Program lain tetap memakai checklist seperti sebelumnya. Pengajuan membuat jadwal dan penilaian tampil tanpa mengirim undangan.
 3. Dosen masuk ke **Penguji > Sidang Komprehensif**; penguji eksternal memakai tautan pribadi. Masing-masing hanya membuka penilaiannya sendiri. Koordinator melihat rekap, dapat membuka koreksi, dan melihat riwayat.
-4. **Pratinjau Undangan** memakai susunan surat TA sebagai acuan. Dokumen masih draf: nomor, kop resmi, penandatangan, dan QR tidak diterbitkan atau dikirim otomatis. Jadwal terverifikasi tampil kepada mahasiswa, tetapi nilai tidak dirilis. Belum ada penjadwalan ulang atau pembatalan.
+4. **Pratinjau Undangan** pada detail sesi tetap draf. Surat resmi dikelola melalui **Surat Undangan Internal** atau **Surat Undangan Eksternal**, lalu disahkan koordinator. Jadwal terverifikasi tampil kepada mahasiswa, tetapi nilai tidak dirilis. Membuat draf tidak mengirim surat otomatis.
 5. Di **Jadwal & Rekap**, gunakan **Pratinjau Laporan**, **Cetak A4**, **Unduh PDF**, atau **Unduh Excel**. Semua keluaran memakai filter jadwal yang aktif, mencakup seluruh hasil (bukan hanya halaman yang terbuka), dan menampilkan ruang, tim sidang, serta status verifikasi. Laporan tidak memuat nilai atau tautan penguji.
 
 ## Pemasangan
@@ -46,7 +46,16 @@ Preview mencocokkan kedua undangan (36 sesi) dengan akun dan penempatan di SAFA 
 
 Tambahkan `--undangan-eksternal` untuk memeriksa draf surat tanpa mengimpor jadwal. Jika sesuai, tambahkan juga `--apply`. Satu surat memuat semua slot dari kedua undangan untuk satu penguji. Draf tersimpan di **Penguji Komprehensif > Surat Undangan Eksternal** dan hanya dapat dibuka Admin/Koordinator.
 
-Draf memakai kop UBP Karawang dan Fakultas Farmasi berdasarkan dua undangan sumber. Draf tidak dikirim, tidak memakai nomor surat resmi atau tanda tangan, dan tidak memiliki QR validasi. QR undangan resmi TA-Farmasi bukan fitur pengesahan undangan eksternal MY PKPA.
+Draf memakai kop UBP Karawang dan Fakultas Farmasi berdasarkan dua undangan sumber. Setelah koordinator mengesahkan, surat memiliki nomor, tanggal terbit 22 Desember 2026, dan QR validasi di blok Kaprodi serta Dekan. QR memverifikasi penerbitan melalui koordinator, bukan tanda tangan elektronik tersertifikasi.
+
+## Surat resmi penguji internal
+
+1. Buka **Sidang Komprehensif > Surat Undangan Internal**, pilih program, lalu **Buat Draf dari Jadwal**.
+2. Satu surat per penguji per tahap menggabungkan semua jadwal yang sudah diajukan, termasuk peran ketua sidang atau penguji pada setiap sesi. Jadwal yang masih draf tidak dimasukkan.
+3. Periksa pratinjau, lalu sahkan satu surat atau gunakan **Sahkan Terpilih**. Akun **Penguji > Sidang Komprehensif** hanya dapat membuka surat yang sudah disahkan dan ditujukan kepadanya.
+4. Untuk revisi, batalkan pengesahan satu surat atau kolektif, buat draf dari jadwal lagi, lalu sahkan kembali. Surat yang masih disahkan tidak ditimpa. QR pengesahan lama menjadi tidak berlaku.
+
+Penambahan peserta setelah surat disahkan tidak mengubah isi surat secara diam-diam; lakukan revisi bila peserta baru perlu dicantumkan. Nilai, jadwal, dan tautan penguji eksternal tidak berubah karena proses surat ini. Rilis ini menggunakan tabel undangan yang sudah ada, tanpa migrasi baru.
 
 ## Pengajuan massal Tahap I PKPA-2026-G1
 
