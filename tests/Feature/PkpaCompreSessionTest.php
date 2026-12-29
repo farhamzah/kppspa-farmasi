@@ -165,7 +165,8 @@ class PkpaCompreSessionTest extends TestCase
         $url = route('management.pkpa-compre.sessions.replace-assessor', $session);
         $this->get(route('management.pkpa-compre.sessions.show', $session))->assertOk()->assertSee('Ganti Penguji');
         $this->actingAs($users[0])->withSession(['active_role' => 'penguji'])->post($url, $payload)->assertForbidden();
-        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp'])->post($url, $payload)->assertSessionHasNoErrors();
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp'])->from('/profile/core-avatar?viewer=1')
+            ->post($url, $payload)->assertSessionHasNoErrors()->assertRedirectToRoute('management.pkpa-compre.sessions.show', $session);
         $this->assertSame($replacement->id, $score->fresh()->assessor_user_id);
         $this->assertSame($original, $session->fresh()->toArray());
         $this->assertSame($other, $session->internalScores()->where('panel_slot', 'internal_2')->sole()->toArray());
@@ -173,7 +174,8 @@ class PkpaCompreSessionTest extends TestCase
         $this->assertNull($letter->fresh()->authorized_at);
         $this->assertSame([], $letter->fresh()->schedule_snapshot['sessions']);
         $this->get(route('pkpa-compre.invitation.verify', $code))->assertStatus(410);
-        $this->post($url, $payload)->assertSessionHasErrors('replacement');
+        $this->from('/profile/core-avatar?viewer=1')->post($url, $payload)->assertSessionHasErrors('replacement')
+            ->assertRedirectToRoute('management.pkpa-compre.sessions.show', $session);
         $this->actingAs($users[0])->withSession(['active_role' => 'penguji'])->get(route('pkpa-compre.internal.show', $score))->assertNotFound();
         $this->post(route('pkpa-compre.internal.save', $score), ['version' => 1, 'action' => 'draft', 'scores' => []])->assertNotFound();
         $this->actingAs($replacement)->withSession(['active_role' => 'penguji'])->get(route('pkpa-compre.internal.show', $score))->assertOk();
@@ -290,6 +292,25 @@ class PkpaCompreSessionTest extends TestCase
         $this->assertSame($target->id, $score->fresh()->examiner_link_id);
         $this->assertSame($hash, $target->fresh()->token_hash);
         $this->assertSame(2, $target->scores()->count());
+    }
+
+    public function test_session_forms_return_to_schedule_even_with_avatar_as_previous_url(): void
+    {
+        [$data] = $this->fixture();
+        $session = app(\App\Services\PkpaCompreScheduleService::class)->schedule($data, $this->coordinator);
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp'])->from('/profile/core-avatar?viewer=1');
+        $verify = route('management.pkpa-compre.sessions.verify-eligibility', $session);
+        $this->post($verify, ['checks' => $this->checks()])->assertSessionHasNoErrors()
+            ->assertRedirectToRoute('management.pkpa-compre.sessions.show', $session);
+        $this->assertNotNull($session->fresh()->eligibility_snapshot['verified_at']);
+        $this->post($verify, ['ia' => 'invalid', 'intent' => 'save-ia'])->assertSessionHasErrors('ia')
+            ->assertRedirectToRoute('management.pkpa-compre.sessions.show', $session);
+        $batch = route('management.pkpa-compre.sessions.submit-ready');
+        $this->post($batch, ['sessions' => [$session->id]])->assertSessionHasNoErrors()
+            ->assertRedirectToRoute('management.pkpa-compre.sessions.index');
+        $this->post($batch, ['sessions' => ['invalid']])->assertSessionHasErrors('sessions.0')
+            ->assertRedirectToRoute('management.pkpa-compre.sessions.index');
+        $this->postJson($batch, ['sessions' => ['invalid']])->assertUnprocessable()->assertJsonValidationErrors('sessions.0');
     }
 
     public function test_second_stage_is_separate_and_requires_its_own_documents_and_rubric_confirmation(): void

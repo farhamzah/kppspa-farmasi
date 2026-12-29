@@ -110,11 +110,11 @@ class PkpaCompreSessionController extends Controller
             $saveIa = ($data['intent'] ?? null) === 'save-ia';
             $schedule->verifyEligibility($session, ['same_rubric' => $data['same_rubric'] ?? false], $request->user(), ! $saveIa, $saveIa ? (bool) $data['ia'] : null);
 
-            return back()->with('status', $saveIa ? 'Status IA tersimpan. Jadwal tidak berubah.' : 'Sidang diajukan. Jadwal sudah tampil.');
+            return redirect()->route('management.pkpa-compre.sessions.show', $session)->with('status', $saveIa ? 'Status IA tersimpan. Jadwal tidak berubah.' : 'Sidang diajukan. Jadwal sudah tampil.');
         }
         $verified = $schedule->verifyEligibility($session, $data['checks'] ?? [], $request->user());
 
-        return back()->with('status', $verified ? 'Semua syarat terverifikasi. Jadwal dan akses penilaian tampil.' : 'Hasil pemeriksaan tersimpan. Jadwal masih draf.');
+        return redirect()->route('management.pkpa-compre.sessions.show', $session)->with('status', $verified ? 'Semua syarat terverifikasi. Jadwal dan akses penilaian tampil.' : 'Hasil pemeriksaan tersimpan. Jadwal masih draf.');
     }
 
     public function submitReady(Request $request, PkpaCompreScheduleService $schedule)
@@ -127,7 +127,7 @@ class PkpaCompreSessionController extends Controller
         $submitted = $schedule->submitReadyPortfolios($sessions, $request->user());
         $notSubmitted = count($data['sessions']) - $submitted;
 
-        return back()->with('status', $submitted.' sidang diajukan.'.($notSubmitted ? ' '.$notSubmitted.' tidak diajukan; periksa status terbaru.' : ''));
+        return redirect()->route('management.pkpa-compre.sessions.index')->with('status', $submitted.' sidang diajukan.'.($notSubmitted ? ' '.$notSubmitted.' tidak diajukan; periksa status terbaru.' : ''));
     }
 
     public function show(PkpaCompreSession $session, PkpaComprePortfolioReadiness $readiness)

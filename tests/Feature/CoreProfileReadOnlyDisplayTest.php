@@ -101,7 +101,16 @@ class CoreProfileReadOnlyDisplayTest extends TestCase
         $this->actingAs($user)
             ->withSession(['active_role' => 'pembimbing_dalam'])
             ->get('/profile/core-avatar')
-            ->assertOk();
+            ->assertOk()
+            ->assertSessionHas('_previous.url', url('/profile/edit'));
+        $this->get('/profile/core-avatar?viewer='.$user->id)
+            ->assertOk()->assertSessionHas('_previous.url', url('/profile/edit'));
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Storage::disk('local')->put('test-avatar.jpg', 'fake-image');
+        $user->update(['avatar_path' => 'test-avatar.jpg', 'avatar_disk' => 'local', 'avatar_mime' => 'image/jpeg']);
+        $this->get('/profile/avatar?viewer='.$user->id)
+            ->assertOk()->assertSessionHas('_previous.url', url('/profile/edit'));
+        $this->get('/profil-saya')->assertOk()->assertSessionHas('_previous.url', url('/profil-saya'));
     }
 
     public function test_role_selection_uses_core_avatar_proxy_when_core_photo_file_is_available(): void

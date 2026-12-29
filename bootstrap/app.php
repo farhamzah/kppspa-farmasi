@@ -105,6 +105,7 @@ return Application::configure(basePath: dirname(__DIR__))
         UiReadinessCheckCommand::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(replace: [\Illuminate\Session\Middleware\StartSession::class => \App\Http\Middleware\StartSession::class]);
         $middleware->append(AddSecurityHeaders::class);
         $middleware->alias([
             'active' => CheckUserActive::class,
@@ -115,6 +116,15 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (\Illuminate\Validation\ValidationException $exception, Request $request) {
+            if ($request->routeIs('management.pkpa-compre.sessions.replace-assessor', 'management.pkpa-compre.sessions.verify-eligibility')) {
+                $exception->redirectTo(route('management.pkpa-compre.sessions.show', $request->route('session')));
+            } elseif ($request->routeIs('management.pkpa-compre.sessions.submit-ready')) {
+                $exception->redirectTo(route('management.pkpa-compre.sessions.index'));
+            }
+
+            return null;
+        });
         $exceptions->render(function (TokenMismatchException $exception, Request $request) {
             if ($request->expectsJson()) {
                 return response()->json([
