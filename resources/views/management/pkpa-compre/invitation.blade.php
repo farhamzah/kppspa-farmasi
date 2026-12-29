@@ -51,7 +51,7 @@
             <dt>{{ $allDomains ? $label : 'Penguji '.$label }}</dt><dd>{{ $slot === $session->external_domain ? $session->externalScore->examinerLink->examiner_name : $panel[$slot]->assessor_name_snapshot }}</dd>
         @endforeach
         @if($allDomains)<dt>Cakupan penguji</dt><dd>{{ \App\Support\PkpaComprePolicy::domainLabel($session->stage) }}</dd>@endif
-        <dt>Ketua Sidang / Pembimbing</dt><dd>{{ $panel['chair']->assessor_name_snapshot }}</dd>
+        <dt>Ketua Sidang</dt><dd>{{ $panel['chair']->assessor_name_snapshot }}</dd>
     </dl>
     <p>Demikian kami sampaikan. Atas perhatian Bapak/Ibu, kami ucapkan terima kasih.</p>
     <div class="signature-pair">

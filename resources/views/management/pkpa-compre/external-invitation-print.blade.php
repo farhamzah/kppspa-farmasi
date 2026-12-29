@@ -80,7 +80,7 @@
         </details>
         @endunless
     @endif
-    @if(!$draft->authorized_at && !($readOnly ?? false))
+    @if(!$draft->authorized_at && !($readOnly ?? false) && count($draft->schedule_snapshot['sessions'] ?? []))
         <form class="toolbar" method="POST" action="{{ route('management.pkpa-compre.invitation-drafts.authorize', $draft) }}">
             @csrf
             <label><input type="checkbox" name="confirm" value="1" required> Saya telah memeriksa penerima dan jadwal. Terbitkan tanggal 22 Desember 2026.</label>

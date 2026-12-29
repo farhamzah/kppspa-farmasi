@@ -57,6 +57,16 @@ Draf memakai kop UBP Karawang dan Fakultas Farmasi berdasarkan dua undangan sumb
 
 Penambahan peserta setelah surat disahkan tidak mengubah isi surat secara diam-diam; lakukan revisi bila peserta baru perlu dicantumkan. Nilai, jadwal, dan tautan penguji eksternal tidak berubah karena proses surat ini. Rilis ini menggunakan tabel undangan yang sudah ada, tanpa migrasi baru.
 
+## Penggantian penilai sebelum mengisi nilai
+
+1. Admin/Koordinator membuka **Jadwal & Rekap > Lihat Detail**, lalu **Ganti Penguji** atau **Ganti Ketua Sidang** pada penilai yang diganti.
+2. Pilih akun internal pengganti. Ketua pengganti harus memiliki peran Pembimbing Dalam, tetapi pergantian ini tidak mengubah penugasan pembimbing PKPA mahasiswa.
+3. Untuk eksternal, pilih tautan aktif pada program, tahap, dan tanggal yang sama, atau isi nama, instansi, serta batas akses pengganti baru. Tautan lama tetap berlaku untuk mahasiswa lainnya.
+4. Isi alasan, periksa konfirmasi dampak, lalu **Simpan Penggantian**. Sistem menolak benturan jadwal, penilai ganda, formulir kedaluwarsa, dan pergantian jika penilai lama sudah mengisi nilai atau catatan. Tidak ada nilai yang dihapus atau dipindahkan ke nama pengganti.
+5. Surat untuk penilai lama/pengganti yang terdampak dibatalkan pengesahannya, QR lama dinonaktifkan, dan rincian draf diperbarui. Buat draf dari jadwal untuk pengganti bila belum ada, periksa, lalu sahkan ulang. Surat tanpa sesi aktif tidak dapat disahkan.
+
+Jadwal dan nilai penilai lain tidak berubah. Riwayat mencatat nama lama, pengganti, waktu, pelaku, dan alasan. Tautan pengganti baru dapat disalin dari **Penguji Eksternal**; tidak ada undangan atau pesan yang dikirim otomatis. Fitur ini tidak memerlukan migrasi baru.
+
 ## Pengajuan massal Tahap I PKPA-2026-G1
 
 ```bash

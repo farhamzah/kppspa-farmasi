@@ -142,7 +142,34 @@ class PkpaCompreSessionController extends Controller
             'session' => $session, 'summary' => PkpaComprePolicy::summary($session), 'runs' => $runs,
             'portfolioOnly' => $portfolioOnly, 'uploaded' => $progress['uploaded'] ?? [], 'scans' => $scans,
             'blocker' => $progress['blocker'] ?? null,
+            'replacementAssessors' => app(PkpaCompreScheduleService::class)->assessors()->orderBy('name')->get(),
+            'replacementLinks' => \App\Models\PkpaCompreExaminerLink::where('pkpa_program_id', $session->enrollment->pkpa_program_id)
+                ->where('stage', $session->stage)->whereDate('exam_date', $session->starts_at->toDateString())
+                ->whereNull('revoked_at')->where('expires_at', '>', now())->where('expires_at', '>', $session->ends_at)
+                ->whereDoesntHave('scores', fn ($q) => $q->where('pkpa_enrollment_id', $session->pkpa_enrollment_id))
+                ->orderBy('examiner_name')->get(),
         ]);
+    }
+
+    public function replaceAssessor(Request $request, PkpaCompreSession $session, \App\Services\PkpaCompreReplacementService $service)
+    {
+        $newExternal = $request->input('slot') === 'external' && ! $request->filled('replacement_link_id');
+        $request->merge(['reason' => trim((string) $request->input('reason')),
+            'examiner_name' => trim((string) $request->input('examiner_name')), 'institution' => trim((string) $request->input('institution'))]);
+        $data = $request->validate([
+            'slot' => ['required', \Illuminate\Validation\Rule::in(array_merge(['external', 'chair'], array_keys(PkpaComprePolicy::slots($session))))],
+            'score_id' => ['required', 'integer'], 'version' => ['required', 'integer', 'min:1'],
+            'replacement_user_id' => ['required_unless:slot,external', 'nullable', 'integer'],
+            'replacement_link_id' => ['nullable', 'integer'],
+            'examiner_name' => [\Illuminate\Validation\Rule::requiredIf($newExternal), 'nullable', 'string', 'max:200'],
+            'institution' => [\Illuminate\Validation\Rule::requiredIf($newExternal), 'nullable', 'string', 'max:200'],
+            'expires_at' => [\Illuminate\Validation\Rule::requiredIf($newExternal), 'nullable', 'date_format:Y-m-d\TH:i'],
+            'reason' => ['required', 'string', 'min:5', 'max:1000'], 'confirm' => ['accepted'],
+        ]);
+        $service->replace($session, $data, $request->user());
+
+        return redirect()->route('management.pkpa-compre.sessions.show', $session)
+            ->with('status', 'Penguji diganti untuk sesi ini. Nilai dan jadwal lain tetap. Surat lama yang terdampak dibatalkan dan drafnya diperbarui. Buat draf untuk pengganti bila belum ada, lalu periksa dan sahkan kembali.');
     }
 
     public function downloadReport(Request $request, PkpaRotationReportVersion $version, PkpaRotationReportService $reports)

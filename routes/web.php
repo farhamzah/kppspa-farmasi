@@ -183,6 +183,7 @@ Route::middleware(['auth', 'active'])->group(function () {
                 Route::get('laporan/pdf', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'reportPdf'])->middleware('throttle:pkpa-downloads')->name('report.pdf');
                 Route::get('laporan/excel', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'reportExcel'])->middleware('throttle:pkpa-downloads')->name('report.excel');
                 Route::get('{session}', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'show'])->name('show');
+                Route::post('{session}/ganti-penilai', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'replaceAssessor'])->name('replace-assessor');
                 Route::post('{session}/verifikasi-syarat', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'verifyEligibility'])->name('verify-eligibility');
                 Route::get('{session}/undangan', [\App\Http\Controllers\Management\PkpaCompreSessionController::class, 'invitation'])->name('invitation');
             });

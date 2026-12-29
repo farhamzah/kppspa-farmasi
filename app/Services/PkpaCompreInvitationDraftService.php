@@ -11,6 +11,24 @@ use Illuminate\Validation\ValidationException;
 
 class PkpaCompreInvitationDraftService
 {
+    public function cancel(PkpaCompreInvitationDraft $draft, User $actor, string $reason): void
+    {
+        DB::transaction(function () use ($draft, $actor, $reason) {
+            $letter = PkpaCompreInvitationDraft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
+            if (! $letter->authorized_at) return;
+            $history = $letter->authorization_history ?? [];
+            $history[$letter->verification_code] = [
+                'letter_number' => $letter->getRawOriginal('letter_number'), 'verification_code' => $letter->verification_code,
+                'issued_on' => $letter->issued_on->toDateString(), 'authorized_at' => $letter->authorized_at->toIso8601String(),
+                'authorized_by' => $letter->authorized_by, 'authorization_snapshot' => $letter->authorization_snapshot,
+                'schedule_snapshot' => $letter->schedule_snapshot,
+                'cancelled_at' => now()->toIso8601String(), 'cancelled_by' => $actor->id, 'reason' => $reason,
+            ];
+            $letter->forceFill(['authorization_history' => $history, 'letter_number' => null, 'verification_code' => null,
+                'issued_on' => null, 'authorized_at' => null, 'authorized_by' => null, 'authorization_snapshot' => null])->save();
+        });
+    }
+
     public function fromInternalSchedules(int $programId, User $actor): int
     {
         return DB::transaction(function () use ($programId, $actor) {

@@ -35,7 +35,7 @@
             <div class="min-w-0">
                 <h3 class="font-bold">Tim Sidang</h3>
                 <dl class="mt-2 space-y-1 text-sm">
-                    @foreach(['chair' => 'Ketua Sidang / Pembimbing'] + $slots as $slot => $label)
+                    @foreach(['chair' => 'Ketua Sidang'] + $slots as $slot => $label)
                         <div class="grid gap-x-2 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)]">
                             <dt class="text-slate-600">{{ $label }}@if(!$allDomains && $slot !== 'chair') / {{ $slot === $session->external_domain ? 'Eksternal' : 'Internal' }}@endif</dt>
                             <dd class="break-words font-semibold">{{ $panel->get($slot)?->assessor_name_snapshot ?? ($slot === $session->external_domain ? $session->externalScore->examinerLink->examiner_name : 'Belum tersedia') }}</dd>
@@ -50,6 +50,16 @@
             <a class="underline" href="{{ route('management.pkpa-compre.sessions.invitation', $session) }}">Pratinjau Undangan Sesi</a>
         </nav>
         @if($errors->any())<p role="alert" class="mt-3 text-sm text-rose-800">{{ $errors->first() }}</p>@endif
+        @if(session('status'))
+            <div role="status" class="my-3 border-l-4 border-cyan-700 bg-cyan-50 p-3 text-sm">
+                <p>{{ session('status') }}</p>
+                <div class="mt-2 flex flex-wrap gap-4 font-semibold text-cyan-800">
+                    <a class="underline" href="{{ route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $session->enrollment->pkpa_program_id, 'recipient_type' => 'internal']) }}">Undangan Internal</a>
+                    <a class="underline" href="{{ route('management.pkpa-compre.invitation-drafts.index', ['program_id' => $session->enrollment->pkpa_program_id]) }}">Undangan Eksternal</a>
+                    <a class="underline" href="{{ route('management.pkpa-compre.index', ['program_id' => $session->enrollment->pkpa_program_id]) }}">Tautan Penguji Eksternal</a>
+                </div>
+            </div>
+        @endif
         <div class="border-b border-slate-200 py-4">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 class="font-bold" id="eligibility-heading">{{ $portfolioOnly ? 'Laporan Portofolio per Wahana' : 'Verifikasi Syarat Sidang' }}</h3>
@@ -135,7 +145,7 @@
         </div>
         <div class="divide-y divide-slate-200">
             @if($allDomains)<p class="pt-4 text-sm text-slate-700">Cakupan ketiga penguji: {{ \App\Support\PkpaComprePolicy::domainLabel($session->stage) }}</p>@endif
-            @foreach($slots + ['chair' => 'Ketua Sidang / Pembimbing'] as $slot => $label)
+            @foreach($slots + ['chair' => 'Ketua Sidang'] as $slot => $label)
                 @php($score = $panel[$slot])
                 <article class="py-4">
                     <div class="flex flex-wrap justify-between gap-2">
@@ -143,6 +153,7 @@
                             <p class="text-sm">{{ $score->assessor_name_snapshot ?? $session->externalScore->examinerLink->examiner_name }}</p></div>
                         <p class="text-sm">{{ ['draft' => 'Draf', 'correction' => 'Dalam koreksi', 'submitted' => 'Final terkunci'][$score->status] }} / {{ $score->status === 'submitted' ? $score->total : '-' }}</p>
                     </div>
+                    @include('management.pkpa-compre.replace-assessor', ['isExternal' => $slot === $session->external_domain])
                     @if($score->status === 'submitted')
                         <form method="POST" action="{{ route('management.pkpa-compre.reopen', $score) }}" class="mt-2 flex flex-wrap gap-2">
                             @csrf
@@ -161,6 +172,10 @@
                         <p class="mt-2 whitespace-pre-line">Perlu ditingkatkan: {{ $score->improvements ?: '-' }}</p>
                         <p class="mt-2">Keputusan penilai: {{ \App\Support\PkpaCompreRubric::DECISIONS[$score->decision] ?? '-' }}</p>
                         @foreach($score->events as $event)
+                            @if($event->action === 'assessor_replaced')
+                                <p class="mt-2 text-slate-600">{{ $event->created_at->format('d/m/Y H:i') }} / Penggantian penilai: {{ $event->before['name'] }} menjadi {{ $event->after['name'] }} / {{ $event->reason }}</p>
+                                @continue
+                            @endif
                             <p class="mt-2 text-slate-600">{{ $event->created_at->format('d/m/Y H:i') }} / {{ ['submitted'=>'Nilai difinalkan', 'draft_saved'=>'Draf disimpan', 'reopened'=>'Koreksi dibuka'][$event->action] ?? $event->action }} / {{ $event->before['total'] ?? '-' }} ke {{ $event->after['total'] ?? '-' }} {{ $event->reason }}</p>
                         @endforeach
                     </details>

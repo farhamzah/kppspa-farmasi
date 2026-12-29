@@ -145,6 +145,153 @@ class PkpaCompreSessionTest extends TestCase
         $this->assertSame($marks, PkpaCompreExternalScore::all()->toArray());
     }
 
+    public function test_replacement_changes_only_ungraded_assignment_and_revokes_affected_letter(): void
+    {
+        [$data, , $users] = $this->fixture();
+        $schedule = app(\App\Services\PkpaCompreScheduleService::class);
+        $session = $schedule->schedule($data, $this->coordinator);
+        $schedule->verifyEligibility($session, $this->checks(), $this->coordinator);
+        $original = $session->fresh()->toArray();
+        $score = $session->internalScores()->where('panel_slot', 'internal_1')->sole();
+        $other = $session->internalScores()->where('panel_slot', 'internal_2')->sole()->toArray();
+        $replacement = $this->user('penguji');
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        app(\App\Services\PkpaCompreInvitationDraftService::class)->fromInternalSchedules($this->publication->pkpa_program_id, $this->coordinator);
+        $letter = \App\Models\PkpaCompreInvitationDraft::where('schedule_snapshot->assessor_user_id', $users[0]->id)->sole();
+        $this->post(route('management.pkpa-compre.invitation-drafts.authorize', $letter), ['confirm' => 1])->assertRedirect();
+        $code = $letter->fresh()->verification_code;
+        $payload = ['slot' => 'internal_1', 'score_id' => $score->id, 'version' => $score->version,
+            'replacement_user_id' => $replacement->id, 'reason' => 'Penguji berhalangan hadir', 'confirm' => 1];
+        $url = route('management.pkpa-compre.sessions.replace-assessor', $session);
+        $this->get(route('management.pkpa-compre.sessions.show', $session))->assertOk()->assertSee('Ganti Penguji');
+        $this->actingAs($users[0])->withSession(['active_role' => 'penguji'])->post($url, $payload)->assertForbidden();
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp'])->post($url, $payload)->assertSessionHasNoErrors();
+        $this->assertSame($replacement->id, $score->fresh()->assessor_user_id);
+        $this->assertSame($original, $session->fresh()->toArray());
+        $this->assertSame($other, $session->internalScores()->where('panel_slot', 'internal_2')->sole()->toArray());
+        $this->assertSame($users[0]->id, $score->events()->where('action', 'assessor_replaced')->sole()->before['assessor_user_id']);
+        $this->assertNull($letter->fresh()->authorized_at);
+        $this->assertSame([], $letter->fresh()->schedule_snapshot['sessions']);
+        $this->get(route('pkpa-compre.invitation.verify', $code))->assertStatus(410);
+        $this->post($url, $payload)->assertSessionHasErrors('replacement');
+        $this->actingAs($users[0])->withSession(['active_role' => 'penguji'])->get(route('pkpa-compre.internal.show', $score))->assertNotFound();
+        $this->post(route('pkpa-compre.internal.save', $score), ['version' => 1, 'action' => 'draft', 'scores' => []])->assertNotFound();
+        $this->actingAs($replacement)->withSession(['active_role' => 'penguji'])->get(route('pkpa-compre.internal.show', $score))->assertOk();
+    }
+
+    public function test_replacement_rejects_any_existing_marks_duplicate_and_conflicting_assessors(): void
+    {
+        [$data, , $users] = $this->fixture();
+        $schedule = app(\App\Services\PkpaCompreScheduleService::class);
+        $session = $schedule->schedule($data, $this->coordinator);
+        $score = $session->internalScores()->where('panel_slot', 'internal_1')->sole();
+        $replacement = $this->user('penguji');
+        $payload = ['slot' => 'internal_1', 'score_id' => $score->id, 'version' => $score->version,
+            'replacement_user_id' => $replacement->id, 'reason' => 'Penguji berhalangan hadir', 'confirm' => 1];
+        $url = route('management.pkpa-compre.sessions.replace-assessor', $session);
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        foreach (['scores' => ['a' => 3], 'strengths' => 'Catatan sudah diisi', 'improvements' => 'Perlu perbaikan', 'total' => 80, 'decision' => 'pass', 'status' => 'submitted'] as $field => $value) {
+            $score->update([$field => $value]);
+            $before = $score->fresh()->toArray();
+            $this->post($url, $payload)->assertSessionHasErrors('replacement');
+            $this->assertSame($before, $score->fresh()->toArray());
+            $score->update([$field => $field === 'status' ? 'draft' : null]);
+        }
+        $this->post($url, array_replace($payload, ['replacement_user_id' => $users[1]->id]))->assertSessionHasErrors('replacement');
+        $replacement->update(['status' => 'inactive']);
+        $this->post($url, $payload)->assertSessionHasErrors('replacement');
+        $replacement->update(['status' => 'active']);
+        [$secondData] = $this->fixture();
+        $secondData['starts_at'] = '2026-12-29T10:00';
+        $secondData['internal_one'] = $replacement->id;
+        $conflict = $schedule->schedule($secondData, $this->coordinator);
+        $conflict->update(['starts_at' => $session->starts_at, 'ends_at' => $session->ends_at]);
+        $this->post($url, $payload)->assertSessionHasErrors('replacement');
+        $this->assertSame($users[0]->id, $score->fresh()->assessor_user_id);
+    }
+
+    public function test_chair_replacement_does_not_change_student_supervisor(): void
+    {
+        [$data, , $users] = $this->fixture();
+        $session = app(\App\Services\PkpaCompreScheduleService::class)->schedule($data, $this->coordinator);
+        $chair = $session->internalScores()->where('panel_slot', 'chair')->sole();
+        $replacement = $this->user('pembimbing_dalam');
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post(route('management.pkpa-compre.sessions.replace-assessor', $session), [
+            'slot' => 'chair', 'score_id' => $chair->id, 'version' => $chair->version, 'replacement_user_id' => $replacement->id,
+            'reason' => 'Ketua berhalangan hadir', 'confirm' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($replacement->id, $chair->fresh()->assessor_user_id);
+        $this->assertTrue($session->enrollment->currentPublishedAssignments()->forSupervisor('internal', $users[2]->core_user_id)->exists());
+        $this->assertFalse($session->enrollment->currentPublishedAssignments()->forSupervisor('internal', $replacement->core_user_id)->exists());
+    }
+
+    public function test_external_replacement_keeps_old_link_for_other_students_and_blocks_old_score_access(): void
+    {
+        [$data, $token] = $this->fixture();
+        $schedule = app(\App\Services\PkpaCompreScheduleService::class);
+        $session = $schedule->schedule($data, $this->coordinator);
+        $schedule->verifyEligibility($session, $this->checks(), $this->coordinator);
+        $oldLink = $session->externalScore->examinerLink;
+        [$secondData] = $this->fixture();
+        $secondData['starts_at'] = '2026-12-29T10:00';
+        PkpaCompreExternalScore::findOrFail($secondData['external_score_id'])->update(['examiner_link_id' => $oldLink->id]);
+        $second = $schedule->schedule($secondData, $this->coordinator);
+        $schedule->verifyEligibility($second, $this->checks(), $this->coordinator);
+        $otherScore = $second->externalScore->toArray();
+        $score = $session->externalScore;
+        app(\App\Services\PkpaCompreInvitationDraftService::class)->fromSchedules($this->publication->pkpa_program_id, $this->coordinator);
+        $letter = \App\Models\PkpaCompreInvitationDraft::where('recipient_name', $oldLink->examiner_name)->sole();
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post(route('management.pkpa-compre.invitation-drafts.authorize', $letter), ['confirm' => 1])->assertRedirect();
+        $code = $letter->fresh()->verification_code;
+        $url = route('management.pkpa-compre.sessions.replace-assessor', $session);
+        $payload = ['slot' => 'external', 'score_id' => $score->id, 'version' => $score->version, 'examiner_name' => 'apt. Pengganti Eksternal',
+            'institution' => 'Instansi Pengganti', 'expires_at' => '2027-01-05T23:59', 'reason' => 'Penguji lama berhalangan', 'confirm' => 1];
+        $score->update(['strengths' => 'Catatan lama']);
+        $this->post($url, $payload)->assertSessionHasErrors('replacement');
+        $score->update(['strengths' => null]);
+        $this->post($url, $payload)->assertSessionHasNoErrors();
+        $newLink = $score->fresh()->examinerLink;
+        $this->assertNotSame($oldLink->id, $newLink->id);
+        $this->assertSame($oldLink->token_hash, $oldLink->fresh()->token_hash);
+        $this->assertNull($oldLink->fresh()->revoked_at);
+        $this->assertSame($otherScore, $second->externalScore->fresh()->toArray());
+        $this->assertSame([$second->id], collect($letter->fresh()->schedule_snapshot['sessions'])->pluck('id')->all());
+        $this->get(route('pkpa-compre.invitation.verify', $code))->assertStatus(410);
+        $this->get(route('pkpa-compre.external.open', $token))->assertRedirect();
+        $this->get(route('pkpa-compre.external.score', $score))->assertNotFound();
+        $this->post(route('pkpa-compre.external.save', $score), ['version' => 1, 'action' => 'draft', 'scores' => []])->assertNotFound();
+        $this->get(route('pkpa-compre.external.score', $second->externalScore))->assertOk();
+        $this->get($newLink->shareUrl())->assertRedirect();
+        $this->get(route('pkpa-compre.external.score', $score))->assertOk();
+        $this->get(route('pkpa-compre.external.score', $second->externalScore))->assertNotFound();
+    }
+
+    public function test_external_replacement_can_reuse_matching_link_without_rotating_it(): void
+    {
+        [$data] = $this->fixture();
+        $session = app(\App\Services\PkpaCompreScheduleService::class)->schedule($data, $this->coordinator);
+        [$otherData] = $this->fixture();
+        $target = PkpaCompreExternalScore::findOrFail($otherData['external_score_id'])->examinerLink;
+        $hash = $target->token_hash;
+        $score = $session->externalScore;
+        $payload = ['slot' => 'external', 'score_id' => $score->id, 'version' => $score->version,
+            'replacement_link_id' => $target->id, 'reason' => 'Penguji berhalangan hadir', 'confirm' => 1];
+        $url = route('management.pkpa-compre.sessions.replace-assessor', $session);
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        foreach (['stage' => 'II', 'exam_date' => '2026-12-30', 'revoked_at' => now(), 'expires_at' => '2026-12-01 10:00:00'] as $field => $value) {
+            $previous = $target->getRawOriginal($field);
+            $target->update([$field => $value]);
+            $this->post($url, $payload)->assertSessionHasErrors('replacement');
+            $target->update([$field => $previous]);
+        }
+        $this->post($url, $payload)->assertSessionHasNoErrors();
+        $this->assertSame($target->id, $score->fresh()->examiner_link_id);
+        $this->assertSame($hash, $target->fresh()->token_hash);
+        $this->assertSame(2, $target->scores()->count());
+    }
+
     public function test_second_stage_is_separate_and_requires_its_own_documents_and_rubric_confirmation(): void
     {
         Storage::fake('local');

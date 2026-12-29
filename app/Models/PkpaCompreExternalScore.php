@@ -11,6 +11,12 @@ class PkpaCompreExternalScore extends Model
 {
     protected $guarded = ['id'];
 
+    public function hasAssessmentInput(): bool
+    {
+        return $this->status !== 'draft' || ! empty($this->scores) || $this->total !== null
+            || $this->submitted_at !== null || filled($this->strengths) || filled($this->improvements) || filled($this->decision);
+    }
+
     protected function casts(): array
     {
         return ['rubric_snapshot' => 'array', 'scores' => 'array', 'total' => 'decimal:2', 'submitted_at' => 'datetime'];

@@ -142,19 +142,7 @@ class PkpaCompreInvitationDraftController extends Controller
     public function cancelAuthorization(Request $request, PkpaCompreInvitationDraft $draft)
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1000'], 'confirm' => ['accepted']]);
-        \Illuminate\Support\Facades\DB::transaction(function () use ($draft, $request, $data) {
-            $letter = PkpaCompreInvitationDraft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
-            if (! $letter->authorized_at) return;
-            $history = $letter->authorization_history ?? [];
-            $history[$letter->verification_code] = [
-                'letter_number' => $letter->getRawOriginal('letter_number'), 'verification_code' => $letter->verification_code,
-                'issued_on' => $letter->issued_on->toDateString(), 'authorized_at' => $letter->authorized_at->toIso8601String(),
-                'authorized_by' => $letter->authorized_by, 'authorization_snapshot' => $letter->authorization_snapshot,
-                'cancelled_at' => now()->toIso8601String(), 'cancelled_by' => $request->user()->id, 'reason' => $data['reason'],
-            ];
-            $letter->forceFill(['authorization_history' => $history, 'letter_number' => null, 'verification_code' => null,
-                'issued_on' => null, 'authorized_at' => null, 'authorized_by' => null, 'authorization_snapshot' => null])->save();
-        });
+        app(\App\Services\PkpaCompreInvitationDraftService::class)->cancel($draft, $request->user(), $data['reason']);
 
         return redirect()->route('management.pkpa-compre.invitation-drafts.show', $draft)
             ->with('status', 'Pengesahan dibatalkan. Periksa draf lalu sahkan kembali. QR surat lama tidak berlaku; tautan penilaian tetap berlaku.');

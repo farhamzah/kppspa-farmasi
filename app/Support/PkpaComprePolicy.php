@@ -58,7 +58,7 @@ class PkpaComprePolicy
     public static function coverage(PkpaCompreSession $session, string $slot): string
     {
         if ($slot === 'chair') {
-            return 'Ketua Sidang / Pembimbing';
+            return 'Ketua Sidang';
         }
 
         if ($session->external_domain === self::ALL_DOMAINS) {
