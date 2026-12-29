@@ -37,6 +37,7 @@ class PkpaCompreReplacementService
             $oldLink = $external ? $links->get($score->examiner_link_id) : null;
             $oldName = $external ? $oldLink->examiner_name : $score->assessor_name_snapshot;
             $newLink = null;
+            $conflictException = null;
             if ($external) {
                 $newLink = ! empty($data['replacement_link_id']) ? $links->get($data['replacement_link_id']) : null;
                 if (! empty($data['replacement_link_id']) && ! $newLink) $this->fail('Tautan pengganti tidak ditemukan.');
@@ -56,7 +57,7 @@ class PkpaCompreReplacementService
                 $overlap = $this->overlap($session)->whereHas('externalScore.examinerLink', fn ($q) => $q
                     ->whereRaw('LOWER(TRIM(examiner_name)) = ?', [mb_strtolower(trim($name))])
                     ->whereRaw('LOWER(TRIM(institution)) = ?', [mb_strtolower(trim($institution))]));
-                if ($overlap->exists()) $this->fail('Penguji pengganti mempunyai jadwal sidang yang bertabrakan.');
+                $conflictException = $this->checkConflict($overlap, $session, $data, $actor);
                 if (! $newLink) {
                     $expires = Carbon::parse($data['expires_at'], config('app.timezone'));
                     if ($expires->lte(now()) || $expires->lte($session->ends_at)) $this->fail('Batas tautan harus melewati waktu sekarang dan akhir sidang.');
@@ -76,13 +77,12 @@ class PkpaCompreReplacementService
                     $this->fail('Pilih akun penilai aktif. Ketua pengganti harus memiliki peran Pembimbing Dalam.');
                 }
                 if ($session->internalScores()->where('assessor_user_id', $replacement->id)->exists()) $this->fail('Orang tersebut sudah berada dalam tim sidang ini.');
-                if ($this->overlap($session)->whereHas('internalScores', fn ($q) => $q->where('assessor_user_id', $replacement->id))->exists()) {
-                    $this->fail('Penguji pengganti mempunyai jadwal sidang yang bertabrakan.');
-                }
+                $conflictException = $this->checkConflict($this->overlap($session)->whereHas('internalScores', fn ($q) => $q->where('assessor_user_id', $replacement->id)), $session, $data, $actor);
                 $newName = user_display_name($replacement, 'pembimbing_dalam');
                 $score->update(['assessor_user_id' => $replacement->id, 'assessor_name_snapshot' => $newName, 'version' => $score->version + 1]);
             }
             $after = $score->only(['assessor_user_id', 'assessor_name_snapshot', 'examiner_link_id', 'panel_slot', 'version']);
+            if ($conflictException) $after['conflict_exception'] = $conflictException;
             PkpaCompreScoreEvent::create([
                 'score_id' => $score->id, 'examiner_link_id' => $newLink?->id,
                 'actor_user_id' => $actor->id, 'actor_type' => 'coordinator', 'action' => 'assessor_replaced',
@@ -97,6 +97,40 @@ class PkpaCompreReplacementService
     private function overlap(PkpaCompreSession $session)
     {
         return PkpaCompreSession::where('id', '!=', $session->id)->where('starts_at', '<', $session->ends_at)->where('ends_at', '>', $session->starts_at);
+    }
+
+    private function checkConflict($query, PkpaCompreSession $session, array $data, User $actor): ?array
+    {
+        $conflicts = $query->with('externalScore')->orderBy('starts_at')->get();
+        if ($conflicts->isEmpty()) return null;
+        $description = $conflicts->map(fn ($other) => $other->externalScore->student_name_snapshot.' / '
+            .$other->starts_at->format('d/m/Y H:i').' - '.$other->ends_at->format('H:i').' WIB / '.$other->roomLabel())->implode('; ');
+        if (! in_array($data['allow_conflict'] ?? false, [true, 1, '1'], true)) {
+            $this->fail('Bentrok jadwal: '.$description.'. Periksa sesi tersebut. Untuk perpindahan aktual, isi pengecualian khusus penggantian.');
+        }
+        if (! $actor->hasAnyRole(['admin', 'koordinator_kp'])) $this->fail('Pengecualian hanya dapat disetujui admin atau koordinator.');
+        if ($conflicts->count() !== 1) $this->fail('Lebih dari satu jadwal berbenturan: '.$description.'. Pengecualian perpindahan hanya berlaku untuk satu sidang asal.');
+        $other = $conflicts->sole();
+        $validated = \Illuminate\Support\Facades\Validator::make($data, [
+            'conflict_session_id' => ['required', 'integer', \Illuminate\Validation\Rule::in([$other->id])],
+            'actual_departure' => ['required', 'date_format:Y-m-d\TH:i'],
+            'actual_arrival' => ['required', 'date_format:Y-m-d\TH:i'],
+            'conflict_reason' => ['required', 'string', 'min:10', 'max:1000'],
+        ])->validate();
+        $departure = Carbon::createFromFormat('Y-m-d\TH:i', $validated['actual_departure'], config('app.timezone'))->startOfMinute();
+        $arrival = Carbon::createFromFormat('Y-m-d\TH:i', $validated['actual_arrival'], config('app.timezone'))->startOfMinute();
+        if ($departure->lt($other->starts_at) || $departure->gt($other->ends_at)
+            || $arrival->lt($session->starts_at) || $arrival->gte($session->ends_at) || $arrival->lt($departure)) {
+            $this->fail('Waktu keluar harus berada dalam jadwal sidang asal; waktu masuk harus berada dalam jadwal sesi ini dan tidak mendahului waktu keluar.');
+        }
+
+        return [
+            'session_id' => $other->id, 'student' => $other->externalScore->student_name_snapshot, 'room' => $other->roomLabel(),
+            'scheduled_start' => $other->starts_at->toIso8601String(), 'scheduled_end' => $other->ends_at->toIso8601String(),
+            'actual_departure' => $departure->toIso8601String(), 'actual_arrival' => $arrival->toIso8601String(),
+            'reason' => $validated['conflict_reason'], 'approved_by' => $actor->id, 'approved_name' => $actor->name,
+            'approved_at' => now()->toIso8601String(),
+        ];
     }
 
     private function fail(string $message): never

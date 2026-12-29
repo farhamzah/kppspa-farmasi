@@ -174,6 +174,14 @@
                         @foreach($score->events as $event)
                             @if($event->action === 'assessor_replaced')
                                 <p class="mt-2 text-slate-600">{{ $event->created_at->format('d/m/Y H:i') }} / Penggantian penilai: {{ $event->before['name'] }} menjadi {{ $event->after['name'] }} / {{ $event->reason }}</p>
+                                @if($exception = $event->after['conflict_exception'] ?? null)
+                                    <div class="mt-2 border-l-4 border-amber-400 pl-3 text-amber-900">
+                                        <p class="font-semibold">Pengecualian bentrok disetujui: {{ $exception['approved_name'] }} / {{ \Illuminate\Support\Carbon::parse($exception['approved_at'])->format('d/m/Y H:i') }} WIB</p>
+                                        <p>Sidang asal: {{ $exception['student'] }} / {{ $exception['room'] }}.</p>
+                                        <p>Keluar: {{ \Illuminate\Support\Carbon::parse($exception['actual_departure'])->format('d/m/Y H:i') }} WIB. Masuk: {{ \Illuminate\Support\Carbon::parse($exception['actual_arrival'])->format('d/m/Y H:i') }} WIB.</p>
+                                        <p>{{ $exception['reason'] }}</p>
+                                    </div>
+                                @endif
                                 @continue
                             @endif
                             <p class="mt-2 text-slate-600">{{ $event->created_at->format('d/m/Y H:i') }} / {{ ['submitted'=>'Nilai difinalkan', 'draft_saved'=>'Draf disimpan', 'reopened'=>'Koreksi dibuka'][$event->action] ?? $event->action }} / {{ $event->before['total'] ?? '-' }} ke {{ $event->after['total'] ?? '-' }} {{ $event->reason }}</p>
