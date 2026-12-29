@@ -70,7 +70,7 @@ abstract class PkpaSupervisorAssessmentController extends Controller
             $current = PkpaRotationComponentScore::lockForUpdate()->findOrFail($score->id);
             $assignment = $current->assessor;
             abort_unless($assignment?->assessor_type === static::TYPE.'_supervisor', 403);
-            if (blank($actor->core_user_id) || $assignment->core_user_id !== $actor->core_user_id || $assignment->status === 'replaced') {
+            if (blank($actor->core_user_id) || (string) $assignment->core_user_id !== (string) $actor->core_user_id || $assignment->status === 'replaced') {
                 throw ValidationException::withMessages(['authorization' => 'Penilaian ini tidak ditugaskan kepada Anda.']);
             }
             $run = $current->assessment->rotationRun;
@@ -104,6 +104,7 @@ abstract class PkpaSupervisorAssessmentController extends Controller
             }
         });
 
-        return back()->with('status', $submit ? 'Nilai dikirim dan dikunci.' : 'Draf penilaian disimpan.');
+        return redirect()->route(static::TYPE.'-supervisor.pkpa-assessments.index')
+            ->with('status', $submit ? 'Nilai dikirim dan dikunci.' : 'Draf penilaian disimpan.');
     }
 }

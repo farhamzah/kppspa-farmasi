@@ -769,6 +769,60 @@ class Tahap08PkpaAssessmentTest extends TestCase
         $this->assertSame('80.0000', $score->fresh()->raw_score);
     }
 
+    public function test_numeric_core_id_matches_assignment_without_allowing_other_or_replaced_assessors(): void
+    {
+        $this->internalSupervisor->update(['core_user_id' => 313]);
+        $fixture = $this->runtimeFixture();
+        $this->activeScheme($fixture['programDomain']);
+        $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($fixture['run'], $this->admin);
+        $score = $assessment->componentScores()->whereHas('assessor', fn ($q) => $q->where('assessor_type', 'internal_supervisor'))->firstOrFail();
+        $this->assertSame('313', (string) $score->assessor->core_user_id);
+        $this->internalSupervisor->setAttribute('core_user_id', 313);
+        $this->actingAs($this->internalSupervisor)->withSession(['active_role' => 'pembimbing_dalam']);
+        $url = route('internal-supervisor.pkpa-assessments.scores.save', $score);
+        $this->post($url, $this->guidePayload($score, 4))->assertSessionHasNoErrors()
+            ->assertRedirectToRoute('internal-supervisor.pkpa-assessments.index');
+        $this->assertNotNull($score->fresh()->raw_score);
+        $score->assessor->update(['status' => 'replaced']);
+        $before = $score->fresh()->toArray();
+        $this->post($url, $this->guidePayload($score))->assertSessionHasErrors('authorization');
+        $this->assertSame($before, $score->fresh()->toArray());
+        $score->assessor->update(['status' => 'assigned', 'core_user_id' => '314']);
+        $this->post($url, $this->guidePayload($score))->assertSessionHasErrors('authorization');
+        $this->assertSame($before, $score->fresh()->toArray());
+    }
+
+    public function test_pending_evaluation_report_detects_missing_forms_drafts_and_exports_without_mutation(): void
+    {
+        $fixture = $this->runtimeFixture();
+        $report = app(\App\Services\PkpaPendingEvaluationReport::class);
+        $program = $fixture['program'];
+        $this->assertSame('Formulir belum tersedia', $report->rows($program, '')->sole()[4]);
+        $this->activeScheme($fixture['programDomain']);
+        $assessment = app(PkpaRotationAssessmentService::class)->createFromRun($fixture['run'], $this->admin);
+        $scores = $assessment->componentScores;
+        $scores->each(fn ($score) => $score->update(['status' => 'submitted', 'raw_score' => 0]));
+        $this->assertCount(0, $report->rows($program, ''));
+        $score = $scores->first();
+        $score->update(['status' => 'draft', 'raw_score' => 75]);
+        $before = $score->fresh()->toArray();
+        $this->assertSame('Draf belum dikirim', $report->rows($program, '')->sole()[4]);
+        $this->assertCount(0, $report->rows($program, 'Tidak cocok'));
+        $params = ['program_id' => $program->id, 'view' => 'pending'];
+        $this->actingAs($this->koordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->get(route('management.pkpa-evaluation.index', $params))->assertOk()->assertSee('Draf belum dikirim');
+        $this->get(route('management.pkpa-evaluation.download', $params + ['format' => 'pdf']))->assertOk()->assertDownload();
+        $response = $this->get(route('management.pkpa-evaluation.download', $params + ['format' => 'excel']))->assertOk();
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname());
+        $this->assertSame('Draf belum dikirim', $book->getActiveSheet()->getCell('E2')->getValue());
+        $book->disconnectWorksheets();
+        $this->assertSame($before, $score->fresh()->toArray());
+        $this->actingAs($this->student)->withSession(['active_role' => 'mahasiswa']);
+        $this->get(route('management.pkpa-evaluation.download', $params + ['format' => 'excel']))->assertForbidden();
+        $fixture['run']->update(['cancelled_at' => now()]);
+        $this->assertCount(0, $report->rows($program, ''));
+    }
+
     public function test_grade_matrix_separates_sources_preserves_zero_and_excludes_unsubmitted_marks(): void
     {
         $this->withoutVite();

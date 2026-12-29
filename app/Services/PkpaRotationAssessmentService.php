@@ -355,7 +355,7 @@ class PkpaRotationAssessmentService
             && in_array($score->assessor?->assessor_type, ['field_supervisor', 'internal_supervisor'], true)) {
             return;
         }
-        if (! $actor || blank($actor->core_user_id) || $score->assessor?->core_user_id !== $actor->core_user_id || $score->assessor?->status === 'replaced') {
+        if (! $actor || blank($actor->core_user_id) || (string) $score->assessor?->core_user_id !== (string) $actor->core_user_id || $score->assessor?->status === 'replaced') {
             throw ValidationException::withMessages(['authorization' => 'Anda tidak berwenang mengisi nilai komponen ini.']);
         }
     }

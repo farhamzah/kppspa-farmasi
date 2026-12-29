@@ -861,6 +861,23 @@ class PkpaCompreSessionTest extends TestCase
             [39.99, 'E', '0.00'], [0, 'E', '0.00']];
     }
 
+    public function test_pending_report_distinguishes_draft_schedule_and_unsubmitted_examiners(): void
+    {
+        [$data] = $this->fixture();
+        $schedule = app(\App\Services\PkpaCompreScheduleService::class);
+        $session = $schedule->schedule($data, $this->coordinator);
+        $program = \App\Models\PkpaProgram::findOrFail($this->publication->pkpa_program_id);
+        $report = app(\App\Services\PkpaPendingEvaluationReport::class);
+        $this->assertSame('Jadwal masih draf', $report->rows($program, '')->sole()[4]);
+        $schedule->verifyEligibility($session, $this->checks(), $this->coordinator);
+        $this->assertCount(4, $report->rows($program, ''));
+        $session->internalScores()->update(['status' => 'submitted', 'total' => 0]);
+        $session->externalScore->update(['status' => 'draft', 'total' => 80]);
+        $this->assertSame('Draf belum dikirim', $report->rows($program, '')->sole()[4]);
+        $session->externalScore->update(['status' => 'submitted']);
+        $this->assertCount(0, $report->rows($program, ''));
+    }
+
     private function fixture(): array
     {
         $student = PkpaEnrollment::create(['pkpa_program_id' => $this->publication->pkpa_program_id,

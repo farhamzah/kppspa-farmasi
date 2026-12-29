@@ -15,21 +15,26 @@ class PkpaEvaluationReportController extends Controller
 {
     public function __invoke(Request $request, PkpaEvaluationReport $report, ?string $format = null)
     {
-        $request->validate(['program_id' => ['nullable', 'integer'], 'q' => ['nullable', 'string', 'max:150']]);
+        $request->validate(['program_id' => ['nullable', 'integer'], 'q' => ['nullable', 'string', 'max:150'], 'view' => ['nullable', 'in:grades,pending']]);
         $programs = PkpaProgram::orderByDesc('is_active')->latest('id')->get(['id', 'code']);
         $program = $request->filled('program_id') ? $programs->find($request->integer('program_id')) : $programs->first();
         abort_if(! $program && ($format || $request->filled('program_id')), 404);
         $search = trim((string) $request->input('q'));
-        $rows = $report->rows($program, $search);
+        $pending = $request->input('view') === 'pending';
+        $rows = $pending ? app(\App\Services\PkpaPendingEvaluationReport::class)->rows($program, $search) : $report->rows($program, $search);
         $headers = ['Cache-Control' => 'private, no-store'];
 
         if ($format) {
-            [$columns, $data] = $report->table($rows, $format === 'pdf');
-            $file = 'rekap-nilai-pkpa-'.$program->id;
+            [$columns, $data] = $pending ? [\App\Services\PkpaPendingEvaluationReport::COLUMNS, $rows->all()] : $report->table($rows, $format === 'pdf');
+            $file = ($pending ? 'proses-penilaian-belum-selesai-' : 'rekap-nilai-pkpa-').$program->id;
             if ($format === 'excel') {
                 return Excel::download(new PkpaEvaluationExport($columns, $data), $file.'.xlsx', headers: $headers);
             }
-            $pdf = SimplePdfReport::table('Rekap Nilai PKPA - '.$program->code, [
+            $pdf = SimplePdfReport::table(($pending ? 'Proses Penilaian Belum Selesai - ' : 'Rekap Nilai PKPA - ').$program->code, $pending ? [
+                'Dicetak' => now()->format('d/m/Y H:i').' WIB',
+                'Cakupan' => 'Penilaian wahana dan jadwal sidang yang sudah tercatat',
+                'Jumlah' => $rows->count().' proses belum selesai',
+            ] : [
                 'Penilai' => 'PR: Preseptor, PD: Pembimbing Dalam',
                 'Wahana' => 'APT: Apotek, PEM: Pemerintahan, RS: Rumah Sakit, IND: Industri',
                 'Sidang' => 'Nilai per tahap setelah empat penilai mengirim nilai',
@@ -41,7 +46,7 @@ class PkpaEvaluationReportController extends Controller
             return response($pdf, 200, $headers + ['Content-Type' => 'application/pdf', 'Content-Disposition' => $disposition.'; filename="'.$file.'.pdf"']);
         }
 
-        return response()->view('management.pkpa-evaluation', compact('programs', 'program', 'search', 'rows') + [
+        return response()->view('management.pkpa-evaluation', compact('programs', 'program', 'search', 'rows', 'pending') + [
             'venues' => PkpaPortfolioUploadReport::WAHANA, 'sources' => PkpaEvaluationReport::SOURCES, 'stages' => PkpaEvaluationReport::STAGES,
         ], 200, $headers);
     }

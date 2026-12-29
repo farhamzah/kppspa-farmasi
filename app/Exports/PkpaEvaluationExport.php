@@ -29,7 +29,7 @@ class PkpaEvaluationExport extends DefaultValueBinder implements FromArray, Shou
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
-        if (is_string($value) && in_array($cell->getColumn(), ['A', 'B'], true)) {
+        if (is_string($value) && (in_array($cell->getColumn(), ['A', 'B'], true) || ! is_numeric($value))) {
             $cell->setValueExplicit($value, DataType::TYPE_STRING);
 
             return true;
