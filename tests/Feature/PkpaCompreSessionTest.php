@@ -67,10 +67,19 @@ class PkpaCompreSessionTest extends TestCase
         $this->post(route('role.set', 'penguji'))->assertRedirect(route('penguji.dashboard'));
         $this->get(route('penguji.dashboard'))->assertOk()->assertSee('Sidang Komprehensif')->assertDontSee('Data Alur Lama');
         $this->get(route('pkpa-compre.internal.index'))->assertOk()->assertSee('Ketua Sidang')->assertSee('Peserta Simulasi');
+        $chairScore = $session->internalScores()->where('panel_slot', 'chair')->sole();
+        $invitation = route('pkpa-compre.internal.invitation', $chairScore);
+        $this->get(route('pkpa-compre.internal.index'))->assertOk()->assertSee('Jadwal, Undangan')
+            ->assertSee('Portofolio dan Nilai')->assertSee($invitation)->assertSee('Belum ada PDF portofolio');
+        $this->get($invitation)->assertOk()->assertSee('DRAF / BELUM DITERBITKAN')
+            ->assertSee('Peserta Simulasi')->assertSee(route('pkpa-compre.internal.index'))
+            ->assertDontSee(route('management.pkpa-compre.sessions.show', $session));
+        $this->get(route('pkpa-compre.internal.invitation', $session->internalScores()->where('panel_slot', 'internal_1')->sole()))->assertNotFound();
         $this->get(route('examiner.pkpa-exams.index'))->assertForbidden();
         $this->assertFalse($chair->fresh()->hasRole('penguji'));
         $session->update(['eligibility_snapshot' => []]);
         $this->get(route('pkpa-compre.internal.index'))->assertForbidden();
+        $this->get($invitation)->assertForbidden();
     }
 
     public function test_second_stage_is_separate_and_requires_its_own_documents_and_rubric_confirmation(): void
@@ -439,6 +448,9 @@ class PkpaCompreSessionTest extends TestCase
         $this->get(route('pkpa-compre.internal.show', $internal['internal_1']))->assertOk()->assertSee($internalUrl)
             ->assertSee(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $scans['PEM']]))
             ->assertSee(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $scans['PBF']]));
+        $this->get(route('pkpa-compre.internal.index'))->assertOk()->assertSee($internalUrl)
+            ->assertSee(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $scans['PBF']]))
+            ->assertSee(route('pkpa-compre.internal.invitation', $internal['internal_1']));
         $this->get($internalUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->get(route('pkpa-compre.internal.portfolio', [$internal['internal_1'], $oldPbf]))->assertNotFound();
         $this->actingAs($users[1])->withSession(['active_role' => 'penguji'])->get($internalUrl)->assertNotFound();

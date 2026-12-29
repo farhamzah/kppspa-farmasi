@@ -25,7 +25,7 @@
     </style>
 </head>
 <body>
-    <p class="toolbar"><a href="{{ route('management.pkpa-compre.sessions.show', $session) }}">Kembali ke Rekap</a> <button type="button" onclick="window.print()">Cetak Draf</button></p>
+    <p class="toolbar"><a href="{{ $backUrl ?? route('management.pkpa-compre.sessions.show', $session) }}">Kembali ke Jadwal</a> <button type="button" onclick="window.print()">Cetak / Simpan PDF Draf</button></p>
     <header>
         @include('management.pkpa-compre.letterhead')
         <h1>SURAT UNDANGAN</h1>

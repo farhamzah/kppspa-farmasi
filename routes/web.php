@@ -140,6 +140,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::prefix('penilaian-kompre')->name('pkpa-compre.internal.')->middleware('role:penguji')->group(function () {
             Route::get('/', [\App\Http\Controllers\PkpaCompreInternalController::class, 'index'])->name('index');
             Route::get('{score}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'show'])->name('show');
+            Route::get('{score}/undangan', [\App\Http\Controllers\PkpaCompreInternalController::class, 'invitation'])->whereNumber('score')->name('invitation');
             Route::get('{score}/portofolio/{document}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'portfolio'])->whereNumber(['score', 'document'])->middleware('throttle:pkpa-downloads')->name('portfolio');
             Route::post('{score}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'save'])->name('save');
         });
