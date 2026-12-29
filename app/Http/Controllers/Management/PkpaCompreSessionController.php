@@ -143,9 +143,6 @@ class PkpaCompreSessionController extends Controller
             'portfolioOnly' => $portfolioOnly, 'uploaded' => $progress['uploaded'] ?? [], 'scans' => $scans,
             'blocker' => $progress['blocker'] ?? null,
             'replacementAssessors' => app(PkpaCompreScheduleService::class)->assessors()->orderBy('name')->get(),
-            'replacementConflictSessions' => PkpaCompreSession::where('id', '!=', $session->id)
-                ->where('starts_at', '<', $session->ends_at)->where('ends_at', '>', $session->starts_at)
-                ->with('externalScore')->orderBy('starts_at')->get(),
             'replacementLinks' => \App\Models\PkpaCompreExaminerLink::where('pkpa_program_id', $session->enrollment->pkpa_program_id)
                 ->where('stage', $session->stage)->whereDate('exam_date', $session->starts_at->toDateString())
                 ->whereNull('revoked_at')->where('expires_at', '>', now())->where('expires_at', '>', $session->ends_at)
@@ -169,10 +166,6 @@ class PkpaCompreSessionController extends Controller
             'expires_at' => [\Illuminate\Validation\Rule::requiredIf($newExternal), 'nullable', 'date_format:Y-m-d\TH:i'],
             'reason' => ['required', 'string', 'min:5', 'max:1000'], 'confirm' => ['accepted'],
             'allow_conflict' => ['sometimes', 'boolean'],
-            'conflict_session_id' => ['required_if:allow_conflict,1', 'nullable', 'integer'],
-            'actual_departure' => ['required_if:allow_conflict,1', 'nullable', 'date_format:Y-m-d\TH:i'],
-            'actual_arrival' => ['required_if:allow_conflict,1', 'nullable', 'date_format:Y-m-d\TH:i'],
-            'conflict_reason' => ['required_if:allow_conflict,1', 'nullable', 'string', 'min:10', 'max:1000'],
         ]);
         $service->replace($session, $data, $request->user());
 

@@ -313,7 +313,7 @@ class PkpaCompreSessionTest extends TestCase
         $this->postJson($batch, ['sessions' => ['invalid']])->assertUnprocessable()->assertJsonValidationErrors('sessions.0');
     }
 
-    public function test_conflict_exception_requires_actual_transfer_and_does_not_relax_normal_booking(): void
+    public function test_conflict_exception_requires_only_consent_and_does_not_relax_normal_booking(): void
     {
         [$firstData, , $users] = $this->fixture();
         $schedule = app(\App\Services\PkpaCompreScheduleService::class);
@@ -331,15 +331,10 @@ class PkpaCompreSessionTest extends TestCase
         $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
         $this->post($url, $payload)->assertSessionHasErrors('replacement');
         $this->get(route('management.pkpa-compre.sessions.show', $second))->assertOk()
-            ->assertSee('Bentrok jadwal:')->assertSee('Pengecualian bentrok untuk perpindahan aktual');
-        $override = $payload + ['allow_conflict' => 1, 'conflict_session_id' => $first->id, 'actual_departure' => '2026-12-29T08:40',
-            'actual_arrival' => '2026-12-29T08:45', 'conflict_reason' => 'Sudah selesai menguji dan keluar lebih awal dari sidang asal.'];
-        $this->post($url, array_replace($override, ['actual_departure' => null]))->assertSessionHasErrors('actual_departure');
-        $this->post($url, array_replace($override, ['conflict_session_id' => $second->id]))->assertSessionHasErrors('conflict_session_id');
-        $this->post($url, array_replace($override, ['conflict_reason' => '']))->assertSessionHasErrors('conflict_reason');
-        foreach ([['actual_arrival' => '2026-12-29T08:35'], ['actual_departure' => '2026-12-29T07:59'], ['actual_arrival' => '2026-12-29T10:00']] as $invalid) {
-            $this->post($url, array_replace($override, $invalid))->assertSessionHasErrors('replacement');
-        }
+            ->assertSee('Bentrok jadwal:')->assertSee('Izinkan pengganti menguji pada jadwal yang bentrok')
+            ->assertDontSee('name="actual_departure"', false)->assertDontSee('name="conflict_session_id"', false);
+        $override = $payload + ['allow_conflict' => 1];
+        $this->post($url, array_replace($override, ['reason' => '']))->assertSessionHasErrors('reason');
         $score->update(['strengths' => 'Nilai sudah mulai diisi']);
         $this->post($url, $override)->assertSessionHasErrors('replacement');
         $this->assertSame('Nilai sudah mulai diisi', $score->fresh()->strengths);
@@ -349,9 +344,10 @@ class PkpaCompreSessionTest extends TestCase
         $this->assertSame($beforeFirst, $first->fresh()->toArray());
         $this->assertSame($beforeSecond, $second->fresh()->toArray());
         $event = $score->events()->where('action', 'assessor_replaced')->sole();
-        $this->assertSame($first->id, $event->after['conflict_exception']['session_id']);
+        $this->assertSame($first->id, $event->after['conflict_exception']['conflicts'][0]['session_id']);
         $this->assertSame($this->coordinator->id, $event->after['conflict_exception']['approved_by']);
-        $this->assertSame('2026-12-29T08:45:00+07:00', $event->after['conflict_exception']['actual_arrival']);
+        $this->assertSame($payload['reason'], $event->after['conflict_exception']['reason']);
+        $this->assertArrayNotHasKey('actual_arrival', $event->after['conflict_exception']);
         $this->get(route('management.pkpa-compre.sessions.show', $second))->assertOk()->assertSee('Pengecualian bentrok disetujui');
         [$thirdData] = $this->fixture();
         $thirdData['starts_at'] = '2026-12-29T08:45';
@@ -360,7 +356,7 @@ class PkpaCompreSessionTest extends TestCase
         $this->assertSame(2, PkpaCompreSession::count());
     }
 
-    public function test_external_conflict_exception_is_explicit_and_multiple_conflicts_are_not_bypassed(): void
+    public function test_external_conflict_exception_records_all_overlapping_sessions(): void
     {
         [$data] = $this->fixture();
         $schedule = app(\App\Services\PkpaCompreScheduleService::class);
@@ -376,19 +372,18 @@ class PkpaCompreSessionTest extends TestCase
         $url = route('management.pkpa-compre.sessions.replace-assessor', $target);
         $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
         $this->post($url, $payload)->assertSessionHasErrors('replacement');
-        $override = $payload + ['allow_conflict' => 1, 'conflict_session_id' => $other->id, 'actual_departure' => '2026-12-29T08:40',
-            'actual_arrival' => '2026-12-29T08:45', 'conflict_reason' => 'Penguji sudah keluar dari sidang asal sebelum masuk ke sesi pengganti.'];
+        $override = $payload + ['allow_conflict' => 1];
         [$thirdData] = $this->fixture();
         $thirdData['starts_at'] = '2026-12-29T12:00';
         $third = $schedule->schedule($thirdData, $this->coordinator);
         $third->externalScore->update(['examiner_link_id' => $link->id]);
         $third->update(['starts_at' => '2026-12-29 08:00:00', 'ends_at' => '2026-12-29 09:30:00']);
-        $this->post($url, $override)->assertSessionHasErrors('replacement');
+        $this->post($url, $payload)->assertSessionHasErrors('replacement');
         $this->assertNotSame($link->id, $score->fresh()->examiner_link_id);
-        $third->update(['starts_at' => '2026-12-29 12:00:00', 'ends_at' => '2026-12-29 13:30:00']);
         $this->post($url, $override)->assertSessionHasNoErrors();
         $this->assertSame($link->id, $score->fresh()->examiner_link_id);
-        $this->assertSame($other->id, $score->events()->where('action', 'assessor_replaced')->sole()->after['conflict_exception']['session_id']);
+        $conflicts = $score->events()->where('action', 'assessor_replaced')->sole()->after['conflict_exception']['conflicts'];
+        $this->assertEqualsCanonicalizing([$other->id, $third->id], array_column($conflicts, 'session_id'));
     }
 
     public function test_second_stage_is_separate_and_requires_its_own_documents_and_rubric_confirmation(): void

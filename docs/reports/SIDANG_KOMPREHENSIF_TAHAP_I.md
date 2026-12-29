@@ -67,11 +67,11 @@ Penambahan peserta setelah surat disahkan tidak mengubah isi surat secara diam-d
 
 Jadwal dan nilai penilai lain tidak berubah. Riwayat mencatat nama lama, pengganti, waktu, pelaku, dan alasan. Tautan pengganti baru dapat disalin dari **Penguji Eksternal**; tidak ada undangan atau pesan yang dikirim otomatis. Fitur ini tidak memerlukan migrasi baru.
 
-### Pengecualian bentrok untuk perpindahan aktual
+### Pengecualian bentrok untuk penggantian
 
-Peringatan bentrok tetap muncul saat memilih pengganti yang mempunyai jadwal beririsan. Untuk kasus penilai keluar lebih awal lalu masuk ke sesi pengganti, admin/koordinator dapat membuka **Pengecualian bentrok untuk perpindahan aktual**, mencentang persetujuan khusus, memilih sidang asal, lalu mencatat waktu keluar, waktu masuk (WIB), dan alasan pengecualian.
+Peringatan bentrok tetap muncul saat memilih pengganti yang mempunyai jadwal beririsan. Admin/koordinator cukup mengisi alasan pergantian dan mencentang **Izinkan pengganti menguji pada jadwal yang bentrok, khusus penggantian ini**. Tidak perlu mengisi sidang asal atau waktu keluar dan masuk.
 
-Pengecualian hanya berlaku untuk satu sidang asal yang benar-benar berbenturan. Waktu keluar harus berada dalam jadwal asal; waktu masuk berada dalam sesi tujuan dan tidak mendahului waktu keluar. Lebih dari satu konflik, penilai ganda, atau nilai/catatan yang sudah terisi tetap ditolak. Jadwal nominal tidak diubah dan penjadwalan biasa tetap menolak bentrok tanpa opsi pengecualian. Persetujuan, waktu aktual, sesi asal, serta alasan tersimpan di riwayat penilai dan audit.
+Pengecualian memperbolehkan jadwal pengganti beririsan dengan sesi lain untuk pencatatan penggantian aktual. Semua sesi yang berbenturan dicatat otomatis bersama alasan, pemberi persetujuan, dan waktu persetujuan. Penilai ganda dalam sesi yang sama atau nilai/catatan yang sudah terisi tetap ditolak. Jadwal nominal tidak diubah dan penjadwalan biasa tetap menolak bentrok. Riwayat pengecualian lama tetap dapat dibaca.
 
 ## Pengajuan massal Tahap I PKPA-2026-G1
 

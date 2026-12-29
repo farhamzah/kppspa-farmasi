@@ -106,29 +106,19 @@ class PkpaCompreReplacementService
         $description = $conflicts->map(fn ($other) => $other->externalScore->student_name_snapshot.' / '
             .$other->starts_at->format('d/m/Y H:i').' - '.$other->ends_at->format('H:i').' WIB / '.$other->roomLabel())->implode('; ');
         if (! in_array($data['allow_conflict'] ?? false, [true, 1, '1'], true)) {
-            $this->fail('Bentrok jadwal: '.$description.'. Periksa sesi tersebut. Untuk perpindahan aktual, isi pengecualian khusus penggantian.');
+            $this->fail('Bentrok jadwal: '.$description.'. Untuk mencatat penggantian ini, centang izin bentrok jadwal.');
         }
         if (! $actor->hasAnyRole(['admin', 'koordinator_kp'])) $this->fail('Pengecualian hanya dapat disetujui admin atau koordinator.');
-        if ($conflicts->count() !== 1) $this->fail('Lebih dari satu jadwal berbenturan: '.$description.'. Pengecualian perpindahan hanya berlaku untuk satu sidang asal.');
-        $other = $conflicts->sole();
         $validated = \Illuminate\Support\Facades\Validator::make($data, [
-            'conflict_session_id' => ['required', 'integer', \Illuminate\Validation\Rule::in([$other->id])],
-            'actual_departure' => ['required', 'date_format:Y-m-d\TH:i'],
-            'actual_arrival' => ['required', 'date_format:Y-m-d\TH:i'],
-            'conflict_reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'min:5', 'max:1000'],
         ])->validate();
-        $departure = Carbon::createFromFormat('Y-m-d\TH:i', $validated['actual_departure'], config('app.timezone'))->startOfMinute();
-        $arrival = Carbon::createFromFormat('Y-m-d\TH:i', $validated['actual_arrival'], config('app.timezone'))->startOfMinute();
-        if ($departure->lt($other->starts_at) || $departure->gt($other->ends_at)
-            || $arrival->lt($session->starts_at) || $arrival->gte($session->ends_at) || $arrival->lt($departure)) {
-            $this->fail('Waktu keluar harus berada dalam jadwal sidang asal; waktu masuk harus berada dalam jadwal sesi ini dan tidak mendahului waktu keluar.');
-        }
 
         return [
-            'session_id' => $other->id, 'student' => $other->externalScore->student_name_snapshot, 'room' => $other->roomLabel(),
-            'scheduled_start' => $other->starts_at->toIso8601String(), 'scheduled_end' => $other->ends_at->toIso8601String(),
-            'actual_departure' => $departure->toIso8601String(), 'actual_arrival' => $arrival->toIso8601String(),
-            'reason' => $validated['conflict_reason'], 'approved_by' => $actor->id, 'approved_name' => $actor->name,
+            'conflicts' => $conflicts->map(fn ($other) => [
+                'session_id' => $other->id, 'student' => $other->externalScore->student_name_snapshot, 'room' => $other->roomLabel(),
+                'scheduled_start' => $other->starts_at->toIso8601String(), 'scheduled_end' => $other->ends_at->toIso8601String(),
+            ])->all(),
+            'reason' => $validated['reason'], 'approved_by' => $actor->id, 'approved_name' => $actor->name,
             'approved_at' => now()->toIso8601String(),
         ];
     }

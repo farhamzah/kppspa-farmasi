@@ -177,8 +177,13 @@
                                 @if($exception = $event->after['conflict_exception'] ?? null)
                                     <div class="mt-2 border-l-4 border-amber-400 pl-3 text-amber-900">
                                         <p class="font-semibold">Pengecualian bentrok disetujui: {{ $exception['approved_name'] }} / {{ \Illuminate\Support\Carbon::parse($exception['approved_at'])->format('d/m/Y H:i') }} WIB</p>
-                                        <p>Sidang asal: {{ $exception['student'] }} / {{ $exception['room'] }}.</p>
-                                        <p>Keluar: {{ \Illuminate\Support\Carbon::parse($exception['actual_departure'])->format('d/m/Y H:i') }} WIB. Masuk: {{ \Illuminate\Support\Carbon::parse($exception['actual_arrival'])->format('d/m/Y H:i') }} WIB.</p>
+                                        @foreach(($exception['conflicts'] ?? []) as $conflict)
+                                            <p>Jadwal bentrok: {{ $conflict['student'] }} / {{ $conflict['room'] }}.</p>
+                                        @endforeach
+                                        @if(isset($exception['actual_departure'], $exception['actual_arrival']))
+                                            <p>Sidang asal: {{ $exception['student'] }} / {{ $exception['room'] }}.</p>
+                                            <p>Keluar: {{ \Illuminate\Support\Carbon::parse($exception['actual_departure'])->format('d/m/Y H:i') }} WIB. Masuk: {{ \Illuminate\Support\Carbon::parse($exception['actual_arrival'])->format('d/m/Y H:i') }} WIB.</p>
+                                        @endif
                                         <p>{{ $exception['reason'] }}</p>
                                     </div>
                                 @endif
