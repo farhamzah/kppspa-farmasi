@@ -36,6 +36,7 @@ class Tahap04PkpaPlacementPlannerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-01 12:00:00'));
 
         config()->set('my_pkpa.student_place_selection_enabled', false);
         $this->seed([RoleSeeder::class, PkpaMasterSeeder::class]);
@@ -192,6 +193,91 @@ class Tahap04PkpaPlacementPlannerTest extends TestCase
         $this->assertTrue($importedPlan->is_current);
         $this->assertSame('needs_attention', $assignment->status);
         $this->assertCount(1, $assignment->supervisors);
+    }
+
+    public function test_industry_roster_uses_safa_nim_and_is_repeatable_without_overwriting_existing_work(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-01 12:00:00'));
+        [$program, $plan] = $this->basicPlan('PKPA-2026-G1');
+        $program->update(['start_date' => '2026-01-01', 'end_date' => '2027-12-31']);
+        $handle = fopen(database_path('data/pkpa-industri-2027.csv'), 'r');
+        $headers = fgetcsv($handle);
+        $rows = [];
+        while (($values = fgetcsv($handle)) !== false) $rows[] = array_combine($headers, $values);
+        fclose($handle);
+        $this->assertCount(36, $rows);
+        $this->assertSame(['2027-01-04'], array_values(array_unique(array_column($rows, 'tanggal_mulai'))));
+        $this->assertSame(['2027-02-18'], array_values(array_unique(array_column($rows, 'tanggal_selesai'))));
+        $this->assertCount(5, array_unique(array_column($rows, 'nama_wahana')));
+        $domain = PkpaPracticeDomain::where('code', 'IND')->sole();
+        foreach (array_unique(array_column($rows, 'nama_wahana')) as $index => $name) {
+            $site = $this->createProgramSite($program, 'IND', 'IND-TEST-'.$index, 40);
+            $site->practiceSite->update(['name' => $name === 'PT. Holistic Bio Medicine' ? 'PT. Holistic Purwakarta' : $name, 'cooperation_end_date' => '2027-12-31']);
+            $site->availabilityPeriods()->update(['start_date' => '2027-01-04', 'end_date' => '2027-02-18']);
+        }
+        foreach (array_unique(array_column($rows, 'pembimbing_dalam')) as $index => $name) {
+            $this->internal($program, $domain->id, 'DOSEN-IND-'.$index)
+                ->update(['name_snapshot' => $name, 'effective_end_date' => '2027-12-31']);
+        }
+        foreach ($rows as $index => $row) {
+            $nim = $row['nama_mahasiswa'] === 'Iqbal Abdul Wahid' ? '26416248901034' : $row['nim'];
+            $name = match ($row['nama_mahasiswa']) {
+                'Andina Sahara Agusti' => 'Andina Sahara Agustin',
+                'Novi Elissa Nurhasanah' => 'Novi Elisa Nurhasanah',
+                'Muhammad Firmansyah' => 'Muhamad Firmansyah',
+                'Tri Wahyunitas Pardede' => 'Tri Wahyunityas Pardede',
+                default => $row['nama_mahasiswa'],
+            };
+            $this->enroll($program, 'STUDENT-IND-'.$index, $nim)->update(['student_name_snapshot' => $name]);
+        }
+        Storage::fake('local');
+        $args = ['--actor' => $this->koordinator->email];
+        $this->artisan('pkpa:import-industri-2027', $args)->assertSuccessful();
+        $this->assertDatabaseCount('pkpa_rotation_assignments', 0);
+        $this->assertDatabaseCount('pkpa_placement_plans', 1);
+        $this->artisan('pkpa:import-industri-2027', $args + ['--apply' => true])->assertSuccessful();
+        $this->assertDatabaseHas('pkpa_practice_sites', ['name' => 'PT. Holistic Bio Medicine']);
+        $this->assertDatabaseMissing('pkpa_practice_sites', ['name' => 'PT. Holistic Purwakarta']);
+        $this->assertDatabaseCount('pkpa_rotation_assignments', 36);
+        $this->assertDatabaseCount('pkpa_placement_plans', 2);
+        $this->assertSame('26416248901034', PkpaEnrollment::where('student_name_snapshot', 'Iqbal Abdul Wahid')->sole()->student_number);
+        $this->assertSame('26416248901035', PkpaEnrollment::where('student_name_snapshot', 'Nurulita Rahayu')->sole()->student_number);
+        $current = $program->placementPlans()->where('is_current', true)->sole();
+        $assignment = $current->assignments()->first();
+        $this->assertStringContainsString('kontak preseptor/CP:', $assignment->notes);
+        $this->assertStringContainsString('Akun preseptor belum terhubung', $assignment->notes);
+        $this->assertDatabaseCount('pkpa_site_field_supervisors', 0);
+        $this->assertDatabaseCount('pkpa_placement_publications', 0);
+        $this->artisan('pkpa:import-industri-2027', $args + ['--apply' => true])->assertSuccessful();
+        $this->assertDatabaseCount('pkpa_placement_plans', 2);
+        $assignment->update(['notes' => 'Catatan koordinator jangan ditimpa']);
+        $this->artisan('pkpa:import-industri-2027', $args + ['--apply' => true])->assertFailed();
+        $this->assertSame('Catatan koordinator jangan ditimpa', $assignment->fresh()->notes);
+        $this->assertDatabaseCount('pkpa_placement_plans', 2);
+    }
+
+    public function test_name_based_csv_rejects_ambiguous_names_and_duplicate_rows_without_changes(): void
+    {
+        [$program, $plan, $site, , $internal] = $this->placementFixture('PKPA-CSV-NAME', domainCode: 'IND');
+        $site->practiceSite->update(['name' => 'Industri Contoh']);
+        $first = $this->enroll($program, 'NAME-FIRST', '1001');
+        $first->update(['student_name_snapshot' => 'Nama Sama']);
+        $second = $this->enroll($program, 'NAME-SECOND', '1002');
+        $second->update(['student_name_snapshot' => 'Nama Sama']);
+        Storage::fake('local');
+        $header = 'nim,nama_mahasiswa,nama_wahana,jenis_wahana,tanggal_mulai,tanggal_selesai,pembimbing_dalam,preseptor,catatan';
+        $row = '1002,Nama Sama,Industri Contoh,IND,2026-02-01,2026-02-28,'.$internal->name_snapshot.',,';
+        Storage::disk('local')->put('imports/names.csv', $header."\n".$row);
+        $args = ['file' => 'imports/names.csv', '--source-plan' => $plan->id, '--by-name' => true, '--apply' => true];
+        $this->artisan('pkpa:import-placement-csv', $args)->assertFailed();
+        $second->update(['student_name_snapshot' => 'Nama Berbeda']);
+        Storage::disk('local')->put('imports/names.csv', $header."\n".$row."\n".$row);
+        $this->artisan('pkpa:import-placement-csv', $args)->assertFailed();
+        $this->assertDatabaseCount('pkpa_placement_plans', 1);
+        $this->assertDatabaseCount('pkpa_rotation_assignments', 0);
+        Storage::disk('local')->put('imports/names.csv', $header."\n".$row);
+        $this->artisan('pkpa:import-placement-csv', $args)->assertSuccessful();
+        $this->assertSame($first->id, PkpaRotationAssignment::sole()->pkpa_enrollment_id);
     }
 
     public function test_government_assignment_uses_single_choose_one_requirement_option(): void

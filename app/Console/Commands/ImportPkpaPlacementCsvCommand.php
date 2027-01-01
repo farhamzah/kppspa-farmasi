@@ -23,6 +23,10 @@ class ImportPkpaPlacementCsvCommand extends Command
     protected $signature = 'pkpa:import-placement-csv
         {file : Path relatif terhadap storage/app, misalnya imports/PKPA_PBF.csv}
         {--source-plan= : ID rancangan sumber yang akan dikloning}
+        {--by-name : Cocokkan nama unik dan gunakan NIM kepesertaan SAFA, abaikan NIM CSV}
+        {--actor= : Email admin/koordinator yang menjalankan impor}
+        {--allow-unmapped-preceptor : Simpan preseptor yang belum cocok sebagai catatan, tanpa membuat akun}
+        {--append-only : Tolak perubahan penempatan yang sudah ada; impor ulang yang sama dilewati}
         {--apply : Buat rancangan revisi dan simpan seluruh plotting setelah preview valid}';
 
     protected $description = 'Preview atau import plotting PKPA dari CSV ke rancangan revisi baru.';
@@ -57,9 +61,22 @@ class ImportPkpaPlacementCsvCommand extends Command
 
         $resolved = [];
         $errors = [];
+        $seen = [];
         foreach ($rows as $line => $row) {
             try {
-                $resolved[] = $this->resolveRow($sourcePlan, $row, $line);
+                $item = $this->resolveRow($sourcePlan, $row, $line);
+                if (isset($seen[$item['requirement']->id])) {
+                    throw ValidationException::withMessages(['duplicate' => 'Mahasiswa dan wahana muncul berulang (baris '.$seen[$item['requirement']->id].').']);
+                }
+                $seen[$item['requirement']->id] = $line;
+                if ($this->option('append-only')) {
+                    $existing = $sourcePlan->assignments()->where('pkpa_enrollment_requirement_id', $item['requirement']->id)->with('supervisors')->first();
+                    if ($existing && ! $this->sameAssignment($existing, $item['payload'])) {
+                        throw ValidationException::withMessages(['existing' => 'Penempatan wahana mahasiswa sudah ada dan berbeda. Gunakan alur revisi resmi; impor tidak menimpanya.']);
+                    }
+                    $item['already_exists'] = (bool) $existing;
+                }
+                $resolved[] = $item;
             } catch (ValidationException $exception) {
                 $errors[] = 'Baris '.$line.': '.collect($exception->errors())->flatten()->join(' ');
             }
@@ -74,18 +91,42 @@ class ImportPkpaPlacementCsvCommand extends Command
             return self::FAILURE;
         }
 
+        if ($resolved === []) {
+            $this->error('Tidak ada baris penempatan pada CSV.');
+            return self::FAILURE;
+        }
+        if ($this->option('append-only') && collect($resolved)->every(fn ($item) => $item['already_exists'])) {
+            $this->info('Semua penempatan sudah cocok. Tidak ada rancangan baru atau perubahan data.');
+            return self::SUCCESS;
+        }
+
         $this->table(['NIM Core', 'Mahasiswa Core', 'Wahana', 'Pembimbing Dalam', 'Preseptor'], collect($resolved)->map(fn (array $item) => [
             $item['enrollment']->student_number, $item['enrollment']->student_name_snapshot, $item['row']['nama_wahana'], $item['internal']->name_snapshot, $item['field']?->name_snapshot ?? 'Belum ditetapkan',
         ])->all());
         $this->info(count($resolved).' baris siap diimpor ke revisi dari '.$sourcePlan->code.'.');
+
+        foreach ($resolved as $item) {
+            if ((string) $item['enrollment']->student_number !== $item['row']['nim']) {
+                $this->warn($item['enrollment']->student_name_snapshot.': NIM sumber '.$item['row']['nim'].' diabaikan; memakai NIM SAFA '.$item['enrollment']->student_number.'.');
+            }
+            if (filled($item['row']['preseptor']) && ! $item['field']) {
+                $this->warn($item['row']['nama_wahana'].': '.$item['row']['preseptor'].' hanya dicatat sebagai kontak; akun preseptor belum terhubung.');
+            }
+        }
+
+        $actor = $this->option('actor')
+            ? User::where('email', $this->option('actor'))->first()
+            : User::where('core_user_id', $sourcePlan->updated_by_core_user_id ?: $sourcePlan->created_by_core_user_id)->first();
+        if ($this->option('actor') && (! $actor || blank($actor->core_user_id) || $actor->status !== 'active' || ! $actor->hasAnyRole(['admin', 'koordinator_kp']))) {
+            $this->error('Actor harus akun admin/koordinator aktif yang terhubung ke Core.');
+            return self::FAILURE;
+        }
 
         if (! $this->option('apply')) {
             $this->warn('Ini hanya preview. Jalankan ulang dengan --apply setelah hasilnya disetujui.');
 
             return self::SUCCESS;
         }
-
-        $actor = User::where('core_user_id', $sourcePlan->updated_by_core_user_id ?: $sourcePlan->created_by_core_user_id)->first();
 
         try {
             $plan = DB::transaction(function () use ($sourcePlan, $planService, $assignmentService, $resolved, $actor) {
@@ -97,6 +138,7 @@ class ImportPkpaPlacementCsvCommand extends Command
                 $planService->setCurrent($plan, $actor);
 
                 foreach ($resolved as $item) {
+                    if ($item['already_exists'] ?? false) continue;
                     $assignmentService->save($plan, $item['requirement'], $item['payload'], $actor);
                 }
 
@@ -156,24 +198,37 @@ class ImportPkpaPlacementCsvCommand extends Command
         $enrollments = PkpaEnrollment::where('pkpa_program_id', $plan->pkpa_program_id)
             ->whereIn('status', ['active', 'on_hold'])
             ->get();
-        $enrollment = $enrollments
-            ->where('student_number', $row['nim'])
-            ->first();
+        $nimMatches = $enrollments->where('student_number', $row['nim']);
+        if (! $this->option('by-name') && $nimMatches->count() > 1) {
+            throw ValidationException::withMessages(['nim' => 'NIM tidak unik pada kepesertaan SAFA.']);
+        }
+        $enrollment = $this->option('by-name') ? null : $nimMatches->first();
         if (! $enrollment) {
-            $nameMatches = $enrollments->filter(fn (PkpaEnrollment $candidate) => $this->personKey($candidate->student_name_snapshot) === $this->personKey($row['nama_mahasiswa']));
+            $nameMatches = $enrollments->filter(fn (PkpaEnrollment $candidate) => $this->studentKey($candidate->student_name_snapshot) === $this->studentKey($row['nama_mahasiswa']));
             $enrollment = $nameMatches->count() === 1 ? $nameMatches->first() : null;
+        }
+        if ($this->option('by-name') && (! $enrollment || blank($enrollment->student_number))) {
+            throw ValidationException::withMessages(['student' => 'Nama '.$row['nama_mahasiswa'].' tidak cocok secara unik dengan peserta SAFA bernomor NIM.']);
         }
         $requirement = $enrollment?->requirements()->where('practice_domain_id', $domain?->id)->first();
         $programSites = PkpaProgramSite::with('practiceSite')->where('pkpa_program_id', $plan->pkpa_program_id)
             ->where('practice_domain_id', $domain?->id)->where('is_active', true)->whereIn('status', ['ready', 'active'])->get()
-            ->filter(fn (PkpaProgramSite $site) => $this->siteMatches($this->key($site->practiceSite?->name), $this->key($row['nama_wahana'])));
-        $internal = PkpaInternalSupervisorEligibility::where('pkpa_program_id', $plan->pkpa_program_id)
+            ->filter(fn (PkpaProgramSite $site) => $this->siteMatches(
+                $this->key($domain?->code === 'IND' ? \App\Support\PkpaIndustrySiteNames::canonical($site->practiceSite?->name ?? '') : $site->practiceSite?->name),
+                $this->key($domain?->code === 'IND' ? \App\Support\PkpaIndustrySiteNames::canonical($row['nama_wahana']) : $row['nama_wahana'])
+            ));
+        $internals = PkpaInternalSupervisorEligibility::where('pkpa_program_id', $plan->pkpa_program_id)
             ->where('practice_domain_id', $domain?->id)->where('status', 'active')->get()
-            ->first(fn (PkpaInternalSupervisorEligibility $supervisor) => $this->matches($this->personKey($supervisor->name_snapshot), $this->personKey($row['pembimbing_dalam'])));
+            ->filter(fn (PkpaInternalSupervisorEligibility $supervisor) => $this->matches($this->personKey($supervisor->name_snapshot), $this->personKey($row['pembimbing_dalam'])));
+        $internal = $internals->count() === 1 ? $internals->first() : null;
 
-        if (! $domain || ! $enrollment || ! $requirement || $programSites->count() !== 1 || ! $internal) {
-            throw ValidationException::withMessages(['mapping' => 'NIM, wahana, atau Pembimbing Dalam tidak cocok dengan data master aktif.']);
-        }
+        $mappingErrors = [];
+        if (! $domain) $mappingErrors[] = 'Jenis wahana '.$row['jenis_wahana'].' belum aktif.';
+        if (! $enrollment) $mappingErrors[] = 'Mahasiswa '.$row['nama_mahasiswa'].' tidak cocok secara unik.';
+        if (! $requirement) $mappingErrors[] = 'Persyaratan wahana '.$row['jenis_wahana'].' mahasiswa belum tersedia.';
+        if ($programSites->count() !== 1) $mappingErrors[] = 'Tempat program '.$row['nama_wahana'].' belum aktif atau tidak unik.';
+        if (! $internal || blank($internal->core_user_id)) $mappingErrors[] = 'Pembimbing '.$row['pembimbing_dalam'].' belum eligible secara unik untuk wahana '.$row['jenis_wahana'].'.';
+        if ($mappingErrors) throw ValidationException::withMessages(['mapping' => implode(' ', $mappingErrors)]);
         $site = $programSites->first();
         $availability = $site->availabilityPeriods()->whereIn('status', ['available', 'full'])
             ->whereDate('start_date', '<=', $row['tanggal_mulai'])->whereDate('end_date', '>=', $row['tanggal_selesai'])->first();
@@ -183,12 +238,16 @@ class ImportPkpaPlacementCsvCommand extends Command
 
         $field = null;
         if (filled($row['preseptor'] ?? null)) {
-            $field = PkpaSiteFieldSupervisor::where('practice_site_id', $site->practice_site_id)->where('status', 'active')->get()
-                ->first(fn (PkpaSiteFieldSupervisor $supervisor) => $this->matches($this->personKey($supervisor->name_snapshot), $this->personKey($row['preseptor'])));
-            if (! $field) {
+            $fields = PkpaSiteFieldSupervisor::where('practice_site_id', $site->practice_site_id)->where('status', 'active')->get()
+                ->filter(fn (PkpaSiteFieldSupervisor $supervisor) => $this->matches($this->personKey($supervisor->name_snapshot), $this->personKey($row['preseptor'])));
+            $field = $fields->count() === 1 && filled($fields->first()->core_user_id) ? $fields->first() : null;
+            if (! $field && (! $this->option('allow-unmapped-preceptor') || $fields->count() > 1)) {
                 throw ValidationException::withMessages(['preseptor' => 'Preseptor pada CSV tidak cocok dengan data master tempat.']);
             }
         }
+
+        $notes = filled($row['catatan'] ?? null) ? $row['catatan'] : 'Diimpor dari CSV plotting PKPA.';
+        if (filled($row['preseptor']) && ! $field) $notes .= ' Preseptor/CP sumber: '.$row['preseptor'].'. Akun preseptor belum terhubung.';
 
         return [
             'row' => $row,
@@ -203,7 +262,7 @@ class ImportPkpaPlacementCsvCommand extends Command
                 'end_date' => $row['tanggal_selesai'],
                 'internal_supervisor_eligibility_id' => $internal->id,
                 'site_field_supervisor_id' => $field?->id,
-                'notes' => filled($row['catatan'] ?? null) ? $row['catatan'] : 'Diimpor dari CSV plotting PKPA.',
+                'notes' => $notes,
                 'planning_source' => 'csv_import',
             ],
         ];
@@ -214,12 +273,36 @@ class ImportPkpaPlacementCsvCommand extends Command
         return preg_replace('/[^a-z0-9]+/', '', strtolower((string) $value));
     }
 
+    private function sameAssignment($assignment, array $payload): bool
+    {
+        return ! in_array($assignment->status, ['cancelled', 'superseded'], true)
+            && (int) $assignment->pkpa_program_site_id === (int) $payload['pkpa_program_site_id']
+            && $assignment->start_date->toDateString() === $payload['start_date']
+            && $assignment->end_date->toDateString() === $payload['end_date']
+            && (string) $assignment->notes === (string) $payload['notes']
+            && (int) $assignment->supervisors->where('supervisor_type', 'internal')->first()?->internal_supervisor_eligibility_id === (int) $payload['internal_supervisor_eligibility_id']
+            && (int) $assignment->supervisors->where('supervisor_type', 'field')->first()?->site_field_supervisor_id === (int) ($payload['site_field_supervisor_id'] ?? 0);
+    }
+
     private function personKey(?string $value): string
     {
         $ignored = ['apt', 'dr', 's', 'm', 'farm', 'far', 'si', 'kes', 'hum', 'mm', 'ti', 'msc', 'mmrs'];
         $tokens = preg_split('/[^a-z0-9]+/', strtolower((string) $value), -1, PREG_SPLIT_NO_EMPTY);
 
         return implode('', array_values(array_filter($tokens, fn (string $token) => ! in_array($token, $ignored, true))));
+    }
+
+    private function studentKey(?string $value): string
+    {
+        $key = $this->key($value);
+        // Known spelling variants from the supplied roster; never use fuzzy identity matching.
+        return match ($key) {
+            'novielissanurhasanah' => 'novielisanurhasanah',
+            'muhammadfirmansyah' => 'muhamadfirmansyah',
+            'andinasaharaagusti' => 'andinasaharaagustin',
+            'triwahyunitaspardede' => 'triwahyunityaspardede',
+            default => $key,
+        };
     }
 
     private function matches(string $left, string $right): bool
