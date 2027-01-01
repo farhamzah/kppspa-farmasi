@@ -152,7 +152,9 @@ class ImportPkpaPlacementCsvCommand extends Command
         }
 
         $this->info("Import selesai. Rancangan baru {$plan->code} (ID {$plan->id}) berstatus draft dan menjadi rancangan aktif.");
-        $this->warn('Preseptor yang kosong tetap harus dilengkapi sebelum validasi akhir dan publikasi.');
+        $this->info(config('my_pkpa.preceptor_document_validation_enabled')
+            ? 'Jadwal boleh diterbitkan tanpa preseptor; pengiriman logbook menunggu penetapan preseptor.'
+            : 'Akun preseptor tidak diwajibkan. Logbook divalidasi Pembimbing Dalam; nilai preseptor dapat dicatat Koordinator.');
 
         return self::SUCCESS;
     }

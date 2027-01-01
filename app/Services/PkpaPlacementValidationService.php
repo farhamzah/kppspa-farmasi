@@ -104,7 +104,10 @@ class PkpaPlacementValidationService
             $this->issue($run, $assignment, 'INTERNAL_SUPERVISOR_MISSING', 'error', 'supervisor', 'Pembimbing Dalam belum dipilih.', 'Pilih Pembimbing Dalam eligible.');
         }
         if (! $assignment->supervisors->firstWhere('supervisor_type', 'field')) {
-            $this->issue($run, $assignment, 'FIELD_SUPERVISOR_MISSING', 'warning', 'supervisor', 'Preseptor belum ditetapkan.', 'Preseptor dapat dilengkapi setelah jadwal terbit. Logbook hanya dapat dikirim setelah preseptor ditetapkan.');
+            $this->issue($run, $assignment, 'FIELD_SUPERVISOR_MISSING', 'warning', 'supervisor', 'Preseptor belum ditetapkan.',
+                config('my_pkpa.preceptor_document_validation_enabled')
+                    ? 'Preseptor dapat dilengkapi setelah jadwal terbit. Logbook hanya dapat dikirim setelah preseptor ditetapkan.'
+                    : 'Tidak menghalangi publikasi atau pengiriman logbook. Pembimbing Dalam memvalidasi logbook; Koordinator dapat mencatat nilai preseptor.');
         }
         if ($assignment->requirement?->selection_mode === 'choose_one' && ! $assignment->selected_practice_domain_option_id) {
             $this->issue($run, $assignment, 'GOVERNMENT_OPTION_MISSING', 'error', 'government_option', 'Pilihan Pemerintahan belum terisi.', 'Pilih tempat Dinas Kesehatan, Puskesmas, atau Loka BPOM.');

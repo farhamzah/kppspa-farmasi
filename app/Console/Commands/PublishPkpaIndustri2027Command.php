@@ -96,7 +96,10 @@ class PublishPkpaIndustri2027Command extends Command
             } else {
                 DB::commit();
                 $this->info('Publikasi berhasil: '.$revision->code.'. 36 jadwal Industri tersedia untuk mahasiswa dan pembimbing.');
-                $this->info('Jadwal dan aktivitas wahana lama tidak diubah. Preseptor dapat menyusul; pengiriman logbook menunggu penetapannya.');
+                $this->info('Jadwal dan aktivitas wahana lama tidak diubah.');
+                $this->info(config('my_pkpa.preceptor_document_validation_enabled')
+                    ? 'Validasi preseptor masih aktif pada konfigurasi server; pengiriman logbook memerlukan penetapan preseptor.'
+                    : 'Logbook divalidasi Pembimbing Dalam tanpa memerlukan akun preseptor. Nilai preseptor dapat dicatat Koordinator.');
             }
             return self::SUCCESS;
         } catch (\Throwable $exception) {

@@ -175,7 +175,9 @@ class PkpaRotationAssignmentService
             $errors = array_merge($errors, $result['errors']);
             $warnings = array_merge($warnings, $result['warnings']);
         } else {
-            $warnings[] = 'Preseptor belum ditetapkan. Jadwal dapat diterbitkan, tetapi logbook baru dapat dikirim setelah preseptor ditetapkan.';
+            $warnings[] = config('my_pkpa.preceptor_document_validation_enabled')
+                ? 'Preseptor belum ditetapkan. Jadwal dapat diterbitkan, tetapi logbook baru dapat dikirim setelah preseptor ditetapkan.'
+                : 'Akun preseptor belum terhubung; tidak menghalangi jadwal atau logbook. Validasi logbook oleh Pembimbing Dalam, nilai preseptor dapat dicatat Koordinator.';
         }
 
         return ['errors' => array_values(array_unique($errors)), 'warnings' => array_values(array_unique($warnings))];

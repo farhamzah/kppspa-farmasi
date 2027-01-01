@@ -884,6 +884,26 @@ class Tahap06PkpaRotationOperationTest extends TestCase
         $this->assertDatabaseHas('pkpa_logbook_entries', ['id' => $entry->id, 'status' => 'draft', 'deleted_at' => null]);
     }
 
+    public function test_internal_validation_does_not_require_a_preceptor_account(): void
+    {
+        config()->set('my_pkpa.preceptor_document_validation_enabled', false);
+        $run = $this->activatedRun();
+        $run->supervisorHistories()->where('supervisor_type', 'field')->delete();
+        $run->currentAssignment->supervisors()->where('supervisor_type', 'field')->delete();
+        $service = app(PkpaLogbookService::class);
+        $entry = $service->save($run->fresh(), [
+            'entry_date' => '2026-07-14', 'title' => 'Kegiatan Industri',
+            'activity_summary' => 'Pemeriksaan dokumen.', 'learning_outcomes' => 'Dokumentasi',
+            'reflection' => 'Memahami prosedur', 'practice_minutes' => 420,
+        ], $this->student);
+        $service->submit($entry, $this->student);
+        $this->assertSame('submitted', $entry->fresh()->status);
+        $service->internalReview($entry->fresh(), 'approved', null, $this->internalSupervisor);
+        $this->assertSame('internal_approved', $entry->fresh()->status);
+        $this->assertNull($entry->fresh()->field_reviewed_at);
+        $this->assertSame('internal', $entry->reviews()->sole()->reviewer_type);
+    }
+
     public function test_student_can_find_internal_revision_comment_and_resubmit_without_losing_review_history(): void
     {
         config()->set('my_pkpa.preceptor_document_validation_enabled', false);
