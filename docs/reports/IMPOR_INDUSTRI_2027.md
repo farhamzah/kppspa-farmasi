@@ -43,6 +43,8 @@ Default program `PKPA-2026-G1`; untuk program berbeda gunakan `--program=KODE`. 
 
 ## Perlindungan data
 
+Hasil diagnostik server menunjukkan master tempat domain IND masih kosong. Pull kode belum membuat lima master tempat atau periode ketersediaannya; keduanya tetap harus disiapkan sebelum apply. Nama pembimbing pada empat baris sumber telah dikoreksi sesuai eligibility aktif SAFA: Lina Aliyani Mardiana dan Neni Sri Gunarti. Koreksi ini tidak mengubah akun, eligibility, atau nilai yang sudah tersimpan.
+
 - Preview tidak mengubah database. File sumber disalin ke private storage untuk importer CSV existing.
 - Master tempat program, availability 2027, persyaratan Industri, dan eligibility pembimbing harus tersedia. Data yang belum siap ditampilkan sebagai penghambat; tidak dibuat asumsi tanggal kerja sama, kapasitas, atau akun.
 - Apply memakai service penempatan yang sudah ada: tanggal program, kapasitas, bentrok mahasiswa, masa efektif pembimbing, unavailability, serta perubahan pembimbing sebelumnya tetap diperiksa.

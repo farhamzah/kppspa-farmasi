@@ -206,6 +206,13 @@ class Tahap04PkpaPlacementPlannerTest extends TestCase
         while (($values = fgetcsv($handle)) !== false) $rows[] = array_combine($headers, $values);
         fclose($handle);
         $this->assertCount(36, $rows);
+        $supervisors = array_column($rows, 'pembimbing_dalam', 'nama_mahasiswa');
+        foreach (['Aditya Maulana Akbar', 'Jingga Damayanti Iskandar'] as $student) {
+            $this->assertSame('apt. Lina Aliyani Mardiana, S.Si., M.Farm.', $supervisors[$student]);
+        }
+        foreach (['Siti Hardianti', 'Wilda Fauziah'] as $student) {
+            $this->assertSame('apt. Neni Sri Gunarti, S.Farm., M.Si.', $supervisors[$student]);
+        }
         $this->assertSame(['2027-01-04'], array_values(array_unique(array_column($rows, 'tanggal_mulai'))));
         $this->assertSame(['2027-02-18'], array_values(array_unique(array_column($rows, 'tanggal_selesai'))));
         $this->assertCount(5, array_unique(array_column($rows, 'nama_wahana')));
