@@ -119,6 +119,7 @@ class PkpaComprePortfolioReadiness
         $ids = $sessions->pluck('pkpa_enrollment_id')->unique();
         $runs = $second ? collect() : $this->runsByEnrollment($ids);
         $program = $sessions->first()->enrollment->program;
+        $iaDocuments = $second ? \App\Models\PkpaCompreIaDocument::latestForEnrollments($ids) : collect();
         $scans = $second
             ? PkpaRotationRun::query()->forCompreDocuments('II')
                 ->where('pkpa_program_id', $program->id)->whereIn('pkpa_enrollment_id', $ids)
@@ -126,19 +127,22 @@ class PkpaComprePortfolioReadiness
                 ->groupBy('pkpa_enrollment_id')->map(fn ($runs) => $this->secondStageScans($runs)->all())
             : $this->scansByEnrollment($program, $ids);
 
-        return $sessions->mapWithKeys(function (PkpaCompreSession $session) use ($runs, $scans, $second) {
+        return $sessions->mapWithKeys(function (PkpaCompreSession $session) use ($runs, $scans, $second, $iaDocuments) {
             $domains = PkpaComprePolicy::domains($session->stage);
             $uploaded = $second
                 ? $scans->get($session->pkpa_enrollment_id, [])
                 : $this->uploaded($runs->get($session->pkpa_enrollment_id, collect()), $scans->get($session->pkpa_enrollment_id, []));
             $missing = array_diff_key($domains, $uploaded);
+            $iaDocument = $iaDocuments->get($session->pkpa_enrollment_id);
+            if ($second && ! $iaDocument?->available()) $missing['IA'] = 'IA Sidang II';
             $blocker = $this->blocker($session, $session->externalScore?->examinerLink);
 
             return [$session->id => [
                 'uploaded' => $uploaded,
+                'ia_document' => $iaDocument?->available() ? $iaDocument : null,
                 'missing' => $missing,
                 'blocker' => $blocker,
-                'ready' => ! $second && ! $missing && ! $blocker && ! isset($session->eligibility_snapshot['verified_at']),
+                'ready' => ! $missing && ! $blocker && ! isset($session->eligibility_snapshot['verified_at']),
             ]];
         });
     }

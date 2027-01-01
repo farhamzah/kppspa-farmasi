@@ -44,6 +44,7 @@ class ExamRequestController extends Controller
             'compreRuns' => $compreRuns,
             'pilotReports' => $pilotReports,
             'stageDocuments' => ['I' => [$firstRuns, $pilotReports], 'II' => [$secondRuns, $secondReports]],
+            'iaDocuments' => \App\Models\PkpaCompreIaDocument::latestForEnrollments($secondRuns->keys()),
             'compreSessions' => filled($coreId) ? PkpaCompreSession::query()->verified()
                 ->whereHas('enrollment', fn ($q) => $q->where('core_user_id', $coreId)
                     ->whereNull('deleted_at')->whereIn('status', ['active', 'completed']))

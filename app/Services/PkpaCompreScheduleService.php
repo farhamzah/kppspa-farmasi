@@ -18,15 +18,15 @@ class PkpaCompreScheduleService
 {
     public function portfolioOnlySessions(): Builder
     {
-        return PkpaCompreSession::where('stage', 'I')->whereHas('enrollment.program',
-            fn ($q) => $q->where('code', PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM))
+        return PkpaCompreSession::where(fn ($q) => $q->where('stage', 'II')->orWhere(fn ($first) => $first
+            ->where('stage', 'I')->whereHas('enrollment.program', fn ($program) => $program->where('code', PkpaComprePolicy::PORTFOLIO_ONLY_PROGRAM))))
             ->with('enrollment.program', 'externalScore.examinerLink');
     }
 
     public function submitReadyPortfolios(Collection $sessions, User $actor): int
     {
         return $sessions->filter(function (PkpaCompreSession $session) use ($actor) {
-            if ($session->stage !== 'I' || ! PkpaComprePolicy::usesPortfolioOnly($session) || isset($session->eligibility_snapshot['verified_at'])) {
+            if (! PkpaComprePolicy::usesPortfolioOnly($session) || isset($session->eligibility_snapshot['verified_at'])) {
                 return false;
             }
             try {
@@ -116,6 +116,10 @@ class PkpaCompreScheduleService
             $link = PkpaCompreExaminerLink::query()->lockForUpdate()->find($session->externalScore->examiner_link_id);
             $session = PkpaCompreSession::query()->lockForUpdate()->findOrFail($session->id);
             $before = $session->eligibility_snapshot;
+            if ($session->stage === 'II' && isset($before['verified_at'])) return true;
+            if ($session->stage === 'II' && ! $submit) {
+                throw ValidationException::withMessages(['ia' => 'IA Sidang II harus berupa berkas PDF unggahan, bukan status manual.']);
+            }
             if (PkpaComprePolicy::usesPortfolioOnly($session)) {
                 $readiness = app(PkpaComprePortfolioReadiness::class);
                 $after = $before ?? [];
@@ -126,15 +130,15 @@ class PkpaCompreScheduleService
                     if ($progress['blocker']) {
                         throw ValidationException::withMessages(['schedule' => $progress['blocker']]);
                     }
-                    if ($session->stage === 'II') {
-                        if (! in_array($confirmed['same_rubric'] ?? null, ['yes', 'on', 1, '1', true, 'true'], true)) {
-                            throw ValidationException::withMessages(['same_rubric' => 'Konfirmasi rubrik dan bobot Sidang II sebelum pengajuan.']);
-                        }
-                        $after['same_rubric'] = true;
-                    }
                     $missing = $progress['missing'];
                     if ($missing) {
-                        throw ValidationException::withMessages(['reports' => 'Laporan portofolio belum lengkap: '.implode(', ', $missing).'.']);
+                        throw ValidationException::withMessages(['reports' => 'Berkas sidang belum lengkap: '.implode(', ', $missing).'.']);
+                    }
+                    if ($session->stage === 'II') {
+                        $after['checks']['ia'] = true;
+                        $after['document_policy'] = 'stage_ii_uploads_v1';
+                        $after['ia_document_id'] = $progress['ia_document']->id;
+                        $after['portfolio_document_ids'] = collect($progress['uploaded'])->map(fn ($document) => $document->id)->all();
                     }
                     $after['checks']['safa'] = true;
                     $after['verified_by'] = $actor->id;

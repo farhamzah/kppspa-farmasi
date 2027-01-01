@@ -386,7 +386,7 @@ class PkpaCompreSessionTest extends TestCase
         $this->assertEqualsCanonicalizing([$other->id, $third->id], array_column($conflicts, 'session_id'));
     }
 
-    public function test_second_stage_is_separate_and_requires_its_own_documents_and_rubric_confirmation(): void
+    public function test_second_stage_requires_only_uploaded_portfolios_and_ia_without_changing_old_sessions(): void
     {
         Storage::fake('local');
         [$data, , $users] = $this->fixture();
@@ -420,13 +420,46 @@ class PkpaCompreSessionTest extends TestCase
             ]);
             $scans[$code] = app(PkpaPortfolioSignedDocumentService::class)->store($portfolio, UploadedFile::fake()->createWithContent('scan.pdf', $pdf), $student);
         }
-        $this->get(route('management.pkpa-compre.sessions.show', $second))->assertOk()->assertSee('2/2 laporan')->assertSee('Rubrik Tahap I');
-        $this->post($verify, ['intent' => 'submit'])->assertSessionHasErrors('same_rubric');
+        $this->get(route('management.pkpa-compre.sessions.show', $second))->assertOk()->assertSee('2/2 laporan')->assertSee('IA belum diunggah')->assertDontSee('Rubrik Tahap I');
+        $this->post($verify, ['intent' => 'submit'])->assertSessionHasErrors('reports');
+        $this->post($verify, ['intent' => 'save-ia', 'ia' => 1])->assertSessionHasErrors('ia');
         $this->post(route('management.pkpa-compre.sessions.submit-ready'), ['sessions' => [$second->id]])->assertSessionHasNoErrors();
         $this->assertSame(0, PkpaCompreSession::verified()->count());
-        $this->post($verify, ['intent' => 'submit', 'same_rubric' => 1])->assertSessionHasNoErrors();
+        $upload = route('pkpa-compre.ia.store', $enrollment);
+        $otherStudent = $this->user('mahasiswa');
+        $this->actingAs($otherStudent)->withSession(['active_role' => 'mahasiswa'])
+            ->post($upload, ['ia_file' => UploadedFile::fake()->createWithContent('ia.pdf', $pdf)])->assertForbidden();
+        $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
+        $this->post($upload, ['ia_file' => UploadedFile::fake()->create('invalid.txt', 10, 'text/plain')])->assertSessionHasErrors('ia_file');
+        $this->post($upload, ['ia_file' => UploadedFile::fake()->createWithContent('ia.pdf', $pdf)])->assertSessionHasNoErrors();
+        $ia = \App\Models\PkpaCompreIaDocument::sole();
+        $this->get(route('pkpa-compre.ia.show', $ia))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->actingAs($otherStudent)->withSession(['active_role' => 'mahasiswa'])
+            ->get(route('pkpa-compre.ia.show', $ia))->assertForbidden();
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->get(route('management.pkpa-compre.sessions.show', $second))->assertOk()->assertSee('Siap Diajukan')->assertSee($ia->download_filename);
+        Storage::disk('local')->delete($ia->path);
+        $this->post($verify, ['intent' => 'submit'])->assertSessionHasErrors('reports');
+        Storage::disk('local')->put($ia->path, $pdf);
+        $this->post($verify, ['intent' => 'submit'])->assertSessionHasNoErrors();
         $this->assertSame($second->id, PkpaCompreSession::verified()->sole()->id);
+        $approvedSnapshot = $second->fresh()->eligibility_snapshot;
+        $this->assertSame($ia->id, $approvedSnapshot['ia_document_id']);
+        $this->assertSame('stage_ii_uploads_v1', $approvedSnapshot['document_policy']);
+        $this->actingAs($student)->withSession(['active_role' => 'mahasiswa']);
+        $this->post($upload, ['ia_file' => UploadedFile::fake()->createWithContent('ia-revisi.pdf', $pdf)])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('pkpa_compre_stage_two_ia_documents', 2);
+        $this->assertTrue($ia->fresh()->available());
+        $this->assertSame($approvedSnapshot, $second->fresh()->eligibility_snapshot);
+        $this->actingAs($this->coordinator)->withSession(['active_role' => 'koordinator_kp']);
+        $this->post($verify, ['intent' => 'submit'])->assertSessionHasNoErrors();
+        $this->assertSame($approvedSnapshot, $second->fresh()->eligibility_snapshot);
         $this->assertEquals($first->eligibility_snapshot, $first->fresh()->eligibility_snapshot);
+        $legacySnapshot = ['checks' => ['safa' => true], 'verified_at' => '2026-12-18T10:00:00+07:00', 'verified_by' => $this->coordinator->id];
+        $second->update(['eligibility_snapshot' => $legacySnapshot]);
+        $this->post($verify, ['intent' => 'submit'])->assertSessionHasNoErrors();
+        $this->assertSame($legacySnapshot, $second->fresh()->eligibility_snapshot);
+        $second->update(['eligibility_snapshot' => $approvedSnapshot]);
         $this->get(route('management.pkpa-compre.sessions.index', ['stage' => 'II']))->assertOk()->assertSee('Tahap II')->assertDontSee('29 Desember 2026');
         $this->get(route('management.pkpa-compre.sessions.invitation', $second))->assertOk()->assertSee('Rumah Sakit dan Industri');
         $chair = $second->internalScores()->where('panel_slot', 'chair')->sole();

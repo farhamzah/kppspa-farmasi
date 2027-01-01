@@ -9,7 +9,7 @@
     $checks = \App\Support\PkpaComprePolicy::CHECKS;
     $confirmed = \App\Support\PkpaComprePolicy::confirmedChecks($session);
     $verified = isset($session->eligibility_snapshot['verified_at']);
-    $readyToSubmit = $portfolioOnly && count($uploaded) === count($domains) && ! $blocker && ! $verified;
+    $readyToSubmit = $portfolioOnly && count($uploaded) === count($domains) && ! $missingDocuments && ! $blocker && ! $verified;
     $statusLabel = $portfolioOnly
         ? ($verified ? 'Jadwal Tampil' : ($readyToSubmit ? 'Siap Diajukan' : 'Draf'))
         : ($verified ? 'Terverifikasi' : 'Menunggu Verifikasi');
@@ -94,17 +94,24 @@
                 @if($readyToSubmit)
                     <form method="POST" action="{{ route('management.pkpa-compre.sessions.verify-eligibility', $session) }}" class="mt-3">
                         @csrf
-                        @if($session->stage === 'II')
-                            <label class="mb-3 flex items-start gap-2 text-sm font-semibold">
-                                <input type="checkbox" name="same_rubric" value="1" required class="mt-0.5 size-4">
-                                Rubrik Tahap I berlaku untuk Tahap II: rata-rata tiga penguji 60%, ketua sidang 40%.
-                            </label>
-                        @endif
                         <button name="intent" value="submit" class="min-h-11 rounded-md bg-cyan-700 px-4 text-sm font-bold text-white">Ajukan Sidang</button>
                     </form>
                 @elseif(! $verified && $blocker)
                     <p class="mt-2 text-sm text-amber-800">{{ $blocker }}</p>
                 @endif
+                @if($session->stage === 'II')
+                    <div class="mt-4 border-t border-slate-200 pt-4">
+                        <h4 class="text-sm font-bold">IA Sidang II</h4>
+                        @if($iaDocument && $iaDocument->available())
+                            <a class="mt-2 block break-all text-sm font-semibold text-cyan-800 underline" href="{{ route('pkpa-compre.ia.show', $iaDocument) }}">{{ $iaDocument->download_filename }}</a>
+                        @else
+                            <p class="mt-2 text-sm text-amber-800">{{ $verified ? 'Berkas IA belum tercatat; pengesahan lama tetap berlaku.' : 'IA belum diunggah' }}</p>
+                        @endif
+                        @if(! $verified)
+                            @include('student.exams.ia-upload', ['iaEnrollmentId' => $session->pkpa_enrollment_id])
+                        @endif
+                    </div>
+                @else
                 <form method="POST" action="{{ route('management.pkpa-compre.sessions.verify-eligibility', $session) }}" class="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-200 pt-4">
                     @csrf
                     <label class="text-sm font-semibold">Status IA <span class="font-normal text-slate-600">(tidak menahan pengajuan)</span>
@@ -115,6 +122,7 @@
                     </label>
                     <button name="intent" value="save-ia" class="min-h-10 rounded-md border border-slate-300 px-3 text-sm font-semibold">Simpan Status IA</button>
                 </form>
+                @endif
             @elseif($verified)
                 <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
                     @foreach($checks as $label)<li>{{ $label }}</li>@endforeach

@@ -72,7 +72,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6">
                 <div>
                     <p class="text-sm font-bold">{{ $readyIds->count() }} siap diajukan di halaman ini</p>
-                    <p class="text-xs text-slate-600">Khusus Tahap I PKPA-2026-G1: 3 laporan portofolio wajib. IA dicatat terpisah.</p>
+                    <p class="text-xs text-slate-600">Tahap I PKPA-2026-G1: 3 portofolio; IA dicatat terpisah. Tahap II: portofolio Rumah Sakit, Industri, dan IA.</p>
                 </div>
                 @if($readyIds->isNotEmpty())
                     <form method="POST" action="{{ route('management.pkpa-compre.sessions.submit-ready') }}">
@@ -97,8 +97,7 @@
                                 $isVerified => 'Jadwal Tampil',
                                 $reports === null => 'Draf / '.$confirmed.' dari '.$totalChecks,
                                 $reports['ready'] => 'Siap Diajukan',
-                                ! empty($reports['missing']) => 'Laporan Belum Lengkap',
-                                $session->stage === 'II' && ! $reports['blocker'] => 'Konfirmasi Rubrik',
+                                ! empty($reports['missing']) => $session->stage === 'II' ? 'Berkas Belum Lengkap' : 'Laporan Belum Lengkap',
                                 default => 'Tertahan',
                             };
                             $final = $session->internalScores->where('status', 'submitted')->count() + (int) ($session->externalScore->status === 'submitted');

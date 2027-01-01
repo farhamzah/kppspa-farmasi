@@ -142,6 +142,10 @@ class PkpaCompreSessionController extends Controller
             'session' => $session, 'summary' => PkpaComprePolicy::summary($session), 'runs' => $runs,
             'portfolioOnly' => $portfolioOnly, 'uploaded' => $progress['uploaded'] ?? [], 'scans' => $scans,
             'blocker' => $progress['blocker'] ?? null,
+            'missingDocuments' => $progress['missing'] ?? [],
+            'iaDocument' => $session->stage === 'II' && isset($session->eligibility_snapshot['ia_document_id'])
+                ? \App\Models\PkpaCompreIaDocument::where('pkpa_enrollment_id', $session->pkpa_enrollment_id)->find($session->eligibility_snapshot['ia_document_id'])
+                : ($progress['ia_document'] ?? null),
             'replacementAssessors' => app(PkpaCompreScheduleService::class)->assessors()->orderBy('name')->get(),
             'replacementLinks' => \App\Models\PkpaCompreExaminerLink::where('pkpa_program_id', $session->enrollment->pkpa_program_id)
                 ->where('stage', $session->stage)->whereDate('exam_date', $session->starts_at->toDateString())

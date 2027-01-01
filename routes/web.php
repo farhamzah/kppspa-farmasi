@@ -145,6 +145,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('{score}', [\App\Http\Controllers\PkpaCompreInternalController::class, 'save'])->name('save');
         });
         Route::get('/dashboard', [DashboardController::class, 'redirect'])->name('dashboard');
+        Route::post('/sidang-ii/ia/{enrollment}', [\App\Http\Controllers\PkpaCompreIaDocumentController::class, 'store'])->middleware('role:mahasiswa,admin,koordinator_kp')->name('pkpa-compre.ia.store');
+        Route::get('/sidang-ii/ia/berkas/{document}', [\App\Http\Controllers\PkpaCompreIaDocumentController::class, 'show'])->middleware('throttle:pkpa-downloads')->name('pkpa-compre.ia.show');
         Route::get('/portofolio-bertanda-tangan/{document}', [\App\Http\Controllers\PkpaPortfolioSignedDocumentController::class, 'show'])->middleware('throttle:pkpa-downloads')->name('pkpa-signed-documents.show');
         Route::post('/mahasiswa/portofolio-pkpa/{portfolio}/signed-document', [\App\Http\Controllers\PkpaPortfolioSignedDocumentController::class, 'store'])->middleware('role:mahasiswa')->name('student.pkpa-portfolios.signed-document.store');
         Route::get('/profil-saya', [ProfileController::class, 'show'])->name('profile.show');
