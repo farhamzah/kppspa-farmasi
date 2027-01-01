@@ -75,6 +75,7 @@ class Tahap05PkpaPublicationPortalTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-07-01 12:00:00'));
 
         config()->set('my_pkpa.student_place_selection_enabled', false);
         config()->set('my_pkpa.database_notifications_enabled', true);

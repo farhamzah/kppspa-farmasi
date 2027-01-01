@@ -15,6 +15,10 @@ class PkpaPlacementNotificationService
 
     public function createPublicationNotifications(PkpaPlacementPublication $publication, string $eventType = 'placement_published'): void
     {
+        if ($eventType === 'placement_industry_2027_published') {
+            $publication->setRelation('assignments', $publication->assignments()
+                ->whereHas('practiceDomain', fn ($q) => $q->where('code', 'IND'))->with('supervisors')->get());
+        }
         $publication->loadMissing('assignments.supervisors');
         $recipients = collect();
 

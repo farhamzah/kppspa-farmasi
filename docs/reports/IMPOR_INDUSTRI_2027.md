@@ -53,6 +53,21 @@ Hasil diagnostik server menunjukkan master tempat domain IND masih kosong. Comma
 - Hasil impor berupa **rancangan draft**, bukan publikasi otomatis. Periksa di Penjadwalan/Rancangan Penempatan, lanjutkan validasi dan publikasi melalui alur yang ada.
 - Tidak mengubah jadwal yang telah dipublikasikan, runtime rotasi, nilai, presensi, logbook, atau dokumen mahasiswa. Tidak mengirim notifikasi.
 
-## Verifikasi
+## Publikasi Industri Tanpa Mengubah Wahana Lama
+
+Setelah impor sukses (V6 di produksi, ID 7), jalankan:
+
+```bash
+php artisan pkpa:publish-industri-2027 --plan=7 --actor=farhamzah@ubpkarawang.ac.id
+php artisan pkpa:publish-industri-2027 --plan=7 --actor=farhamzah@ubpkarawang.ac.id --apply
+```
+
+Command memeriksa rancangan masih current, daftar 36 mahasiswa sesuai sumber, lokasi/tanggal/eligibility/beban/kapasitas/bentrok melalui service existing, dan validasi Industri. Kewajiban wahana lain tidak dinyatakan selesai. Preseptor kosong adalah peringatan; tidak dibuat akun otomatis.
+
+Publikasi baru menyalin snapshot resmi wahana lain persis, lalu hanya menambahkan Industri. Publikasi sebelumnya tetap tersimpan sebagai superseded. Runtime, nilai, logbook, presensi, dan dokumen lama tidak diubah. Hanya 36 runtime Industri yang dibuat; notifikasi ditujukan pada peserta dan pembimbing Industri. Jadwal menjadi terbit/scheduled, bukan memalsukan status praktik sudah dimulai sebelum tanggal praktik. Pengiriman logbook tetap memerlukan penetapan preseptor kelak.
+
+Preview menjalankan seluruh proses termasuk pembentukan runtime dalam transaksi lalu rollback. Apply atomik, gagal bila runtime Industri sudah ada tanpa publikasi yang sesuai. Pengulangan setelah sukses tidak membuat publikasi atau runtime baru. Publikasi yang berbeda tidak ditimpa. Tidak memerlukan migrasi database.
+
+## Pengujian
 
 Feature test mencakup master kosong dan existing, rollback kegagalan persiapan, 36 baris/5 tempat, periode, kuota, NIM SAFA, salah NIM gambar, ejaan nama eksplisit, nama ambigu, baris ganda, preview tanpa perubahan, apply, impor ulang, penolakan timpa data, serta pembakuan nama Holistic tanpa membuat tempat baru. Pengujian menggunakan database uji; impor database produksi harus dijalankan di server oleh pengelola.

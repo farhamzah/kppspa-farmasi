@@ -279,10 +279,64 @@ class Tahap04PkpaPlacementPlannerTest extends TestCase
         $this->assertDatabaseCount('pkpa_placement_publications', 0);
         $this->artisan('pkpa:import-industri-2027', $args + ['--apply' => true])->assertSuccessful();
         $this->assertDatabaseCount('pkpa_placement_plans', 2);
+        if (! $existingMasters) $this->assertIndustryPublicationPreservesOldData($program, $current);
         $assignment->update(['notes' => 'Catatan koordinator jangan ditimpa']);
         $this->artisan('pkpa:import-industri-2027', $args + ['--apply' => true])->assertFailed();
         $this->assertSame('Catatan koordinator jangan ditimpa', $assignment->fresh()->notes);
         $this->assertDatabaseCount('pkpa_placement_plans', 2);
+    }
+
+    private function assertIndustryPublicationPreservesOldData(PkpaProgram $program, PkpaPlacementPlan $plan): void
+    {
+        config()->set(['my_pkpa.publication_enabled' => true, 'my_pkpa.rotation_operations_enabled' => true, 'my_pkpa.assessment_enabled' => false]);
+        $source = \App\Models\PkpaPlacementPublication::create([
+            'pkpa_program_id' => $program->id, 'pkpa_placement_plan_id' => $plan->id,
+            'publication_number' => 1, 'code' => 'IND-TEST-OLD', 'title' => 'Jadwal lama',
+            'status' => 'published', 'is_current' => true, 'current_key' => 'PROGRAM:'.$program->id,
+        ]);
+        $enrollment = PkpaEnrollment::where('pkpa_program_id', $program->id)->firstOrFail();
+        $requirement = $enrollment->requirements()->whereHas('practiceDomain', fn ($q) => $q->where('code', 'APT'))->firstOrFail();
+        $site = $this->createProgramSite($program, 'APT', 'OLD-APT', 40);
+        $old = $source->assignments()->create([
+            'pkpa_enrollment_id' => $enrollment->id, 'pkpa_enrollment_requirement_id' => $requirement->id,
+            'practice_domain_id' => $requirement->practice_domain_id, 'practice_site_id' => $site->practice_site_id,
+            'program_site_id' => $site->id, 'student_core_user_id' => $enrollment->core_user_id,
+            'start_date' => '2026-09-01', 'end_date' => '2026-10-02', 'notes' => 'Data lama jangan berubah',
+        ]);
+        $old->supervisors()->create(['supervisor_type' => 'internal', 'core_user_id' => $this->koordinator->core_user_id, 'name_snapshot' => 'Dosen lama', 'status' => 'assigned']);
+        app(\App\Services\PkpaRotationRunService::class)->createFromPublication($source, $this->koordinator);
+        $before = $old->fresh()->toArray();
+        $runtime = \App\Models\PkpaRotationRun::orderBy('id')->get()->toArray();
+        $args = ['--plan' => $plan->id, '--actor' => $this->koordinator->email];
+        $this->artisan('pkpa:publish-industri-2027', array_replace($args, ['--actor' => $this->admin->email, '--apply' => true]))->assertFailed();
+        $exit = \Illuminate\Support\Facades\Artisan::call('pkpa:publish-industri-2027', $args);
+        $this->assertSame(0, $exit, \Illuminate\Support\Facades\Artisan::output());
+        $this->assertDatabaseCount('pkpa_placement_publications', 1);
+        $this->assertSame($runtime, \App\Models\PkpaRotationRun::orderBy('id')->get()->toArray());
+        $capacity = PkpaSiteAvailabilityPeriod::whereHas('programSite.practiceDomain', fn ($q) => $q->where('code', 'IND'))->firstOrFail();
+        $maximum = $capacity->maximum_students;
+        $capacity->update(['maximum_students' => 0]);
+        $this->artisan('pkpa:publish-industri-2027', $args + ['--apply' => true])->assertFailed();
+        $this->assertTrue($source->fresh()->is_current);
+        $capacity->update(['maximum_students' => $maximum]);
+        $old->update(['start_date' => '2027-01-04', 'end_date' => '2027-01-10']);
+        $this->artisan('pkpa:publish-industri-2027', $args + ['--apply' => true])->assertFailed();
+        $this->assertTrue($source->fresh()->is_current);
+        $old->update(['start_date' => '2026-09-01', 'end_date' => '2026-10-02']);
+        $exit = \Illuminate\Support\Facades\Artisan::call('pkpa:publish-industri-2027', $args + ['--apply' => true]);
+        $this->assertSame(0, $exit, \Illuminate\Support\Facades\Artisan::output());
+        $current = \App\Models\PkpaPlacementPublication::where('is_current', true)->sole();
+        $this->assertSame(37, $current->assignments()->count());
+        $this->assertSame($before, $old->fresh()->toArray());
+        $this->assertSame($runtime, \App\Models\PkpaRotationRun::whereIn('id', array_column($runtime, 'id'))->orderBy('id')->get()->toArray());
+        $this->assertDatabaseCount('pkpa_rotation_runs', 37);
+        $this->assertSame('Data lama jangan berubah', $current->assignments()->where('pkpa_enrollment_requirement_id', $requirement->id)->sole()->notes);
+        app(\App\Services\PkpaPlacementNotificationService::class)->createPublicationNotifications($current, 'placement_industry_2027_published');
+        $this->assertSame(0, \App\Models\PkpaNotificationDelivery::where('recipient_core_user_id', $this->koordinator->core_user_id)->count());
+        $this->assertSame(0, \App\Models\PkpaNotificationDelivery::whereNull('recipient_core_user_id')->count());
+        $this->artisan('pkpa:publish-industri-2027', $args + ['--apply' => true])->assertSuccessful();
+        $this->assertDatabaseCount('pkpa_placement_publications', 2);
+        $this->assertDatabaseCount('pkpa_rotation_runs', 37);
     }
 
     public function test_name_based_csv_rejects_ambiguous_names_and_duplicate_rows_without_changes(): void

@@ -317,6 +317,43 @@ class PkpaPlacementPublicationService
         });
     }
 
+    public function appendIndustry2027(PkpaPlacementPublication $source, PkpaPlacementPlan $plan, array $assignmentIds, User $actor): PkpaPlacementPublication
+    {
+        return DB::transaction(function () use ($source, $plan, $assignmentIds, $actor) {
+            if (! config('my_pkpa.publication_enabled') || $actor->status !== 'active' || blank($actor->core_user_id) || ! $actor->hasRole('koordinator_kp')) {
+                throw ValidationException::withMessages(['publication' => 'Publikasi harus aktif dan dijalankan Koordinator PKPA aktif.']);
+            }
+            $source = PkpaPlacementPublication::whereKey($source->id)->lockForUpdate()->firstOrFail();
+            $plan = PkpaPlacementPlan::with('program')->whereKey($plan->id)->lockForUpdate()->firstOrFail();
+            $rows = $plan->assignments()->whereIn('id', $assignmentIds)->with('practiceDomain')->get();
+            if (! $source->is_current || $source->status !== 'published' || ! $plan->is_current
+                || $source->pkpa_program_id !== $plan->pkpa_program_id || $plan->program->code !== 'PKPA-2026-G1'
+                || $rows->count() !== 36 || $rows->pluck('pkpa_enrollment_id')->unique()->count() !== 36
+                || $rows->contains(fn ($a) => $a->practiceDomain?->code !== 'IND'
+                    || $a->start_date?->toDateString() !== '2027-01-04' || $a->end_date?->toDateString() !== '2027-02-18'
+                    || ! in_array($a->validation_status, ['valid', 'warning'], true)
+                    || in_array($a->status, ['cancelled', 'superseded'], true))) {
+                throw ValidationException::withMessages(['scope' => 'Publikasi Industri harus tepat 36 penempatan terverifikasi pada rancangan aktif.']);
+            }
+            if ($source->assignments()->whereIn('pkpa_enrollment_requirement_id', $rows->pluck('pkpa_enrollment_requirement_id'))->exists()) {
+                throw ValidationException::withMessages(['existing' => 'Industri sudah memiliki publikasi. Tidak boleh ditimpa.']);
+            }
+            $revision = $this->createRevisionFromPublication($source, [], $actor, 'placement_industry_2027_published');
+            $this->snapshotAssignments($revision, $plan, false, $assignmentIds);
+            $revision->update([
+                'pkpa_placement_plan_id' => $plan->id,
+                'title' => 'Publikasi Industri 4 Januari - 18 Februari 2027',
+                'summary' => array_merge($revision->summary ?? [], [
+                    'industry_source_plan_id' => $plan->id, 'industry_assignments' => 36,
+                    'assignments' => $revision->assignments()->count(),
+                ]),
+            ]);
+            $this->audit->record($actor, 'industry_scoped_publication_created', $revision,
+                ['source_publication_id' => $source->id], ['plan_id' => $plan->id, 'assignments' => 36]);
+            return $revision->fresh();
+        });
+    }
+
     private function snapshotAssignments(PkpaPlacementPublication $publication, PkpaPlacementPlan $plan, bool $validOnly = false, ?array $assignmentIds = null): void
     {
         $assignments = $plan->assignments()
