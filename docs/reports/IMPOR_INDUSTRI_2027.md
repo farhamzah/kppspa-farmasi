@@ -43,16 +43,16 @@ Default program `PKPA-2026-G1`; untuk program berbeda gunakan `--program=KODE`. 
 
 ## Perlindungan data
 
-Hasil diagnostik server menunjukkan master tempat domain IND masih kosong. Pull kode belum membuat lima master tempat atau periode ketersediaannya; keduanya tetap harus disiapkan sebelum apply. Nama pembimbing pada empat baris sumber telah dikoreksi sesuai eligibility aktif SAFA: Lina Aliyani Mardiana dan Neni Sri Gunarti. Koreksi ini tidak mengubah akun, eligibility, atau nilai yang sudah tersimpan.
+Hasil diagnostik server menunjukkan master tempat domain IND masih kosong. Command kini menyiapkan lima master tempat yang belum ada, relasi program, dan availability 4 Januari - 18 Februari 2027 dalam transaksi yang sama dengan impor. Kuota mengikuti jumlah peserta pada daftar pengelola. Tanggal kerja sama, alamat, dan jam operasional tidak direkayasa. Nama pembimbing pada empat baris sumber telah dikoreksi sesuai eligibility aktif SAFA: Lina Aliyani Mardiana dan Neni Sri Gunarti. Koreksi ini tidak mengubah akun, eligibility, atau nilai yang sudah tersimpan.
 
-- Preview tidak mengubah database. File sumber disalin ke private storage untuk importer CSV existing.
-- Master tempat program, availability 2027, persyaratan Industri, dan eligibility pembimbing harus tersedia. Data yang belum siap ditampilkan sebagai penghambat; tidak dibuat asumsi tanggal kerja sama, kapasitas, atau akun.
+- Preview menjalankan simulasi penyimpanan lengkap di dalam transaksi lalu rollback, termasuk master dan audit simulasi. File sumber disalin ke private storage untuk importer CSV existing.
+- Master yang sudah ada dipakai ulang; master nonaktif atau dihapus tidak diaktifkan otomatis. Periode yang bertumpuk atau ambigu ditolak. Kapasitas existing tidak ditimpa. Persyaratan Industri dan eligibility pembimbing tetap harus tersedia; akun tidak dibuat otomatis.
 - Apply memakai service penempatan yang sudah ada: tanggal program, kapasitas, bentrok mahasiswa, masa efektif pembimbing, unavailability, serta perubahan pembimbing sebelumnya tetap diperiksa.
-- Seluruh apply berlangsung dalam transaksi. Kegagalan membatalkan rancangan revisi dan pembaruan nama tempat.
+- Seluruh apply berlangsung dalam transaksi. Kegagalan membatalkan master baru, availability, audit, rancangan revisi, dan pembaruan nama tempat.
 - Penempatan lama yang identik dilewati. Yang berbeda ditolak, termasuk catatan yang sudah diedit koordinator. Impor ulang pada current plan yang sama tidak membuat revisi tambahan.
 - Hasil impor berupa **rancangan draft**, bukan publikasi otomatis. Periksa di Penjadwalan/Rancangan Penempatan, lanjutkan validasi dan publikasi melalui alur yang ada.
 - Tidak mengubah jadwal yang telah dipublikasikan, runtime rotasi, nilai, presensi, logbook, atau dokumen mahasiswa. Tidak mengirim notifikasi.
 
 ## Verifikasi
 
-Feature test mencakup 36 baris/5 tempat, periode, NIM SAFA, salah NIM gambar, ejaan nama eksplisit, nama ambigu, baris ganda, preview tanpa perubahan, apply, impor ulang, penolakan timpa data, serta pembakuan nama Holistic tanpa membuat tempat baru. Pengujian menggunakan database uji; impor database produksi harus dijalankan di server oleh pengelola.
+Feature test mencakup master kosong dan existing, rollback kegagalan persiapan, 36 baris/5 tempat, periode, kuota, NIM SAFA, salah NIM gambar, ejaan nama eksplisit, nama ambigu, baris ganda, preview tanpa perubahan, apply, impor ulang, penolakan timpa data, serta pembakuan nama Holistic tanpa membuat tempat baru. Pengujian menggunakan database uji; impor database produksi harus dijalankan di server oleh pengelola.

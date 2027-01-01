@@ -195,7 +195,13 @@ class Tahap04PkpaPlacementPlannerTest extends TestCase
         $this->assertCount(1, $assignment->supervisors);
     }
 
-    public function test_industry_roster_uses_safa_nim_and_is_repeatable_without_overwriting_existing_work(): void
+    public static function industryMasterStates(): array
+    {
+        return ['existing' => [true], 'empty' => [false]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('industryMasterStates')]
+    public function test_industry_roster_uses_safa_nim_and_is_repeatable_without_overwriting_existing_work(bool $existingMasters): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-01 12:00:00'));
         [$program, $plan] = $this->basicPlan('PKPA-2026-G1');
@@ -218,6 +224,7 @@ class Tahap04PkpaPlacementPlannerTest extends TestCase
         $this->assertCount(5, array_unique(array_column($rows, 'nama_wahana')));
         $domain = PkpaPracticeDomain::where('code', 'IND')->sole();
         foreach (array_unique(array_column($rows, 'nama_wahana')) as $index => $name) {
+            if (! $existingMasters) continue;
             $site = $this->createProgramSite($program, 'IND', 'IND-TEST-'.$index, 40);
             $site->practiceSite->update(['name' => $name === 'PT. Holistic Bio Medicine' ? 'PT. Holistic Purwakarta' : $name, 'cooperation_end_date' => '2027-12-31']);
             $site->availabilityPeriods()->update(['start_date' => '2027-01-04', 'end_date' => '2027-02-18']);
@@ -239,13 +246,28 @@ class Tahap04PkpaPlacementPlannerTest extends TestCase
         }
         Storage::fake('local');
         $args = ['--actor' => $this->koordinator->email];
+        if (! $existingMasters) {
+            $eligibility = PkpaInternalSupervisorEligibility::where('practice_domain_id', $domain->id)->firstOrFail();
+            $eligibility->update(['status' => 'inactive']);
+            $this->artisan('pkpa:import-industri-2027', $args + ['--apply' => true])->assertFailed();
+            $this->assertSame(0, PkpaPracticeSite::where('practice_domain_id', $domain->id)->count());
+            $this->assertDatabaseCount('pkpa_rotation_assignments', 0);
+            $this->assertDatabaseCount('pkpa_placement_plans', 1);
+            $eligibility->update(['status' => 'active']);
+        }
         $this->artisan('pkpa:import-industri-2027', $args)->assertSuccessful();
+        $this->assertSame($existingMasters ? 5 : 0, PkpaPracticeSite::where('practice_domain_id', $domain->id)->count());
         $this->assertDatabaseCount('pkpa_rotation_assignments', 0);
         $this->assertDatabaseCount('pkpa_placement_plans', 1);
         $this->artisan('pkpa:import-industri-2027', $args + ['--apply' => true])->assertSuccessful();
         $this->assertDatabaseHas('pkpa_practice_sites', ['name' => 'PT. Holistic Bio Medicine']);
         $this->assertDatabaseMissing('pkpa_practice_sites', ['name' => 'PT. Holistic Purwakarta']);
         $this->assertDatabaseCount('pkpa_rotation_assignments', 36);
+        $this->assertSame(5, PkpaPracticeSite::where('practice_domain_id', $domain->id)->count());
+        if (! $existingMasters) {
+            $this->assertSame(36, (int) PkpaSiteAvailabilityPeriod::sum('maximum_students'));
+            $this->assertSame(0, PkpaPracticeSite::whereNotNull('cooperation_end_date')->count());
+        }
         $this->assertDatabaseCount('pkpa_placement_plans', 2);
         $this->assertSame('26416248901034', PkpaEnrollment::where('student_name_snapshot', 'Iqbal Abdul Wahid')->sole()->student_number);
         $this->assertSame('26416248901035', PkpaEnrollment::where('student_name_snapshot', 'Nurulita Rahayu')->sole()->student_number);
